@@ -134,7 +134,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
     <div style="text-align:center;font-size:44px;">🏪</div>
     <div style="text-align:center;font-size:20px;font-weight:800;margin:4px 0 16px;">SKT Takip</div>
     <input type="text" id="giris-ad" placeholder="Adın" autocomplete="username" style="margin-bottom:10px;" onkeyup="if(event.key==='Enter')document.getElementById('giris-pin').focus()">
-    <input type="password" id="giris-pin" placeholder="PIN" inputmode="numeric" autocomplete="current-password" style="margin-bottom:12px;" onkeyup="if(event.key==='Enter')girisYap()">
+    <input type="password" id="giris-pin" placeholder="PIN" autocomplete="current-password" style="margin-bottom:12px;" onkeyup="if(event.key==='Enter')girisYap()">
     <button class="btn btn-primary" id="giris-btn" onclick="girisYap()">Giriş yap</button>
     <div id="giris-hata" style="min-height:18px;font-size:13px;color:var(--red);text-align:center;margin-top:6px;"></div>
     <div style="font-size:11px;color:var(--muted);text-align:center;margin-top:6px;">PIN'ini bilmiyorsan yöneticine sor.</div>

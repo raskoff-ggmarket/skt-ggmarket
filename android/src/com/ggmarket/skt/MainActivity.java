@@ -14,6 +14,7 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -35,7 +36,8 @@ public class MainActivity extends Activity {
     static final String ADRES = "https://raskoff-ggmarket.github.io/skt-ggmarket/";
     static final String HOST = "raskoff-ggmarket.github.io";
     static final String LISTE = "liste";
-    private static final int KAMERA = 2, BILDIRIM = 1;
+    private static final int KAMERA = 2, BILDIRIM = 1, DOSYA = 3;
+    private ValueCallback<Uri[]> dosyaCevap;     // Excel/CSV seçilirken sayfanın beklediği yanıt
     private boolean listeAc = false;             // bildirime basıldı: sayfa yüklenince Liste sekmesi
     private static final String LISTE_JS =
             "(function(){if(window.goTab){try{setFilter('all');}catch(e){}goTab('list');window.scrollTo(0,0);}})()";
@@ -93,6 +95,25 @@ public class MainActivity extends Activity {
                     }
                 });
             }
+
+            /** <input type=file>: ürün listesi (Excel/CSV) seçimi. WebView bunu kendisi açamaz. */
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (dosyaCevap != null) dosyaCevap.onReceiveValue(null);
+                dosyaCevap = cb;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel",
+                        "text/csv", "text/comma-separated-values", "text/plain", "application/octet-stream"});
+                try {
+                    startActivityForResult(Intent.createChooser(i, "Ürün listesi seç"), DOSYA);
+                } catch (Exception e) {
+                    dosyaCevap = null;
+                    Toast.makeText(MainActivity.this, "Dosya seçici açılamadı", Toast.LENGTH_LONG).show();
+                    return false;
+                }
+                return true;
+            }
         });
         w.addJavascriptInterface(new Kopru(this), "SKTAndroid");
         setContentView(w);
@@ -123,6 +144,15 @@ public class MainActivity extends Activity {
             else bekleyen.deny();
             bekleyen = null;
         }
+    }
+
+    @Override
+    protected void onActivityResult(int kod, int sonuc, Intent veri) {
+        super.onActivityResult(kod, sonuc, veri);
+        if (kod != DOSYA || dosyaCevap == null) return;
+        Uri u = (sonuc == RESULT_OK && veri != null) ? veri.getData() : null;
+        dosyaCevap.onReceiveValue(u != null ? new Uri[]{u} : null);   // iptalde de yanıt şart, yoksa düğme bir daha açılmaz
+        dosyaCevap = null;
     }
 
     @Override

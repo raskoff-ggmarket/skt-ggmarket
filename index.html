@@ -404,7 +404,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v1.5.0';
+const APP_VERSION = 'v1.5.1';
 const GS_URL = 'https://script.google.com/macros/s/AKfycbzFXSeCPRTlN25K18O6MmE_9-zoiiL3s-JBefltWM6L5dNTy0FtUF9cPPxF1ObfEyRT1Q/exec';
 
 // ===== SOUNDS =====
@@ -724,12 +724,12 @@ function listeOnizle(){
     ? '⚠️ Barkod ve ürün adı için farklı sütun seç.'
     : `<b>${liste.length}</b> ürün yüklenecek${fark}` + (atlanan?` · ${atlanan} satır atlandı (barkodsuz/kategori)`:'') + (tekrar?` · ${tekrar} tekrar eden barkod`:'');
   document.getElementById('ly-ornek').innerHTML = liste.slice(0,6).map(p=>`<div style="padding:3px 0;border-bottom:1px solid var(--border);"><b>${esc(p.b)}</b> · ${esc(p.a)}</div>`).join('') + (liste.length>6?`<div style="padding-top:4px;color:var(--muted);">… ve ${liste.length-6} ürün daha</div>`:'');
-  document.getElementById('ly-gonder').disabled = ayni || liste.length<10;
 }
 function listeYukleKapat(){ document.getElementById('lyukle-ov').classList.remove('open'); LY=null; }
 async function listeGonder(){
   const {liste} = listeHazirla();
-  if(liste.length<10){ toast('❌ Yüklenecek ürün yok'); return; }
+  if(document.getElementById('ly-bc').value===document.getElementById('ly-ac').value){ toast('⚠️ Barkod ve ürün adı için farklı sütun seç'); return; }
+  if(liste.length<10){ toast(`❌ Seçili sütunlarda yüklenecek ürün bulunamadı (${liste.length}). Sütunları kontrol et.`); return; }
   const btn = document.getElementById('ly-gonder'); btn.disabled = true; btn.textContent = '⏳ Yükleniyor...';
   try{
     const r = await fetch(gsU()+'action=urunyukle', {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},

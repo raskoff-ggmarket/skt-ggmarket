@@ -141,7 +141,8 @@ public class Sabah extends BroadcastReceiver {
 
     private static void bildir(Context c, String baslik, String metin, Notification.InboxStyle st, Integer adet) {
         kanal(c);
-        Intent ac = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent ac = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(MainActivity.LISTE, st != null);       // ürün bildirimi: Liste sekmesi açılsın
         PendingIntent pi = PendingIntent.getActivity(c, 0, ac, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder b = new Notification.Builder(c, KANAL)
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)

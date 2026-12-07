@@ -34,7 +34,11 @@ import java.io.OutputStream;
 public class MainActivity extends Activity {
     static final String ADRES = "https://raskoff-ggmarket.github.io/skt-ggmarket/";
     static final String HOST = "raskoff-ggmarket.github.io";
+    static final String LISTE = "liste";
     private static final int KAMERA = 2, BILDIRIM = 1;
+    private boolean listeAc = false;             // bildirime basıldı: sayfa yüklenince Liste sekmesi
+    private static final String LISTE_JS =
+            "(function(){if(window.goTab){try{setFilter('all');}catch(e){}goTab('list');window.scrollTo(0,0);}})()";
     private WebView w;
     private PermissionRequest bekleyen;          // kamera izni sorulurken sayfanın isteği
     private boolean cevrimdisiDenendi = false;
@@ -59,6 +63,11 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageStarted(WebView v, String url, Bitmap f) { cevrimdisiDenendi = false; }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                if (listeAc) { listeAc = false; v.evaluateJavascript(LISTE_JS, null); }
+            }
 
             @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
@@ -87,6 +96,7 @@ public class MainActivity extends Activity {
         });
         w.addJavascriptInterface(new Kopru(this), "SKTAndroid");
         setContentView(w);
+        listeAc = getIntent().getBooleanExtra(LISTE, false);
         if (b != null) w.restoreState(b);
         else w.loadUrl(ADRES);
 
@@ -96,6 +106,14 @@ public class MainActivity extends Activity {
                 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, BILDIRIM);
         }
+    }
+
+    /** Uygulama zaten açıkken bildirime basıldı */
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        if (i.getBooleanExtra(LISTE, false)) w.evaluateJavascript(LISTE_JS, null);
     }
 
     @Override

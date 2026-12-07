@@ -347,7 +347,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v1.0.1';
+const APP_VERSION = 'v1.0.4';
 const GS_URL = 'https://script.google.com/macros/s/AKfycbwEEGizyIDFTEq01wD2Ogb6FJDq0oMC-sIm5KtTekiUHoHeaNDNoqS4sSCw0q43sTO9/exec';
 
 // ===== SOUNDS =====
@@ -417,6 +417,7 @@ function fetchWithTimeout(url, ms=8000){
 
 async function gsLoad(){
   try{
+    const pr = fetchWithTimeout(GS_URL+'?action=products&t='+Date.now(), 15000);   // ürünler büyük: aynı anda başlasın
     const r = await fetchWithTimeout(GS_URL+'?action=load&t='+Date.now());
     const d = await r.json();
     if(d && d.skts !== undefined){
@@ -424,7 +425,7 @@ async function gsLoad(){
       if(d.notifLog) DB.notifLog = d.notifLog;
       lsSave();
     }
-    const r2 = await fetchWithTimeout(GS_URL+'?action=products&t='+Date.now());
+    const r2 = await pr;
     const d2 = await r2.json();
     if(d2 && d2.products && d2.products.length){
       const nb = new Set(d2.products.map(p=>p.b));
@@ -470,12 +471,15 @@ async function init(){
   const verEl = document.getElementById('app-ver');
   if(verEl) verEl.textContent = APP_VERSION;
   lsLoad();
-  document.getElementById('load-txt').textContent = 'Google Sheets\'ten yükleniyor...';
-  await gsLoad();
-  await fetchCrossBarcodes();
+  const ciz = ()=>{ refreshHeader(); refreshListStatus(); renderList(); renderInventory(); };
+  // Hız: telefonda önceki veri varsa beklemeden aç; Google Sheets'ten güncel hâli arkada gelir ve ekran yenilenir
+  const onbellek = DB.products && DB.products.length > 0;
+  if(onbellek){ document.getElementById('loading').style.display='none'; ciz(); checkNotifStatus(); }
+  else document.getElementById('load-txt').textContent = 'Google Sheets\'ten yükleniyor...';
+  await Promise.all([gsLoad(), fetchCrossBarcodes()]);
   document.getElementById('loading').style.display='none';
-  refreshHeader(); refreshListStatus();
-  checkNotifStatus(); renderList(); renderInventory();
+  ciz();
+  if(!onbellek) checkNotifStatus();
   silentCheck();
 }
 
@@ -573,17 +577,8 @@ function handleBarcode(code){
   document.getElementById('found-section').classList.add('hidden');
   document.getElementById('notfound-section').classList.add('hidden');
   document.getElementById('manual-input').value=code;
-  let p=DB.products.find(x=>String(x.b)===String(code));
-  if(!p)p=DB.removed.find(x=>String(x.b)===String(code));
-  if(!p && DB.crossMap){
-    // Check if this code is a cross barcode for any product
-    for(const [mainB, crossList] of Object.entries(DB.crossMap)){
-      if(crossList.includes(code)){
-        p = DB.products.find(x=>x.b===mainB) || DB.removed.find(x=>x.b===mainB);
-        if(p) break;
-      }
-    }
-  }
+  let p=findP(code);
+  if(!p){ const main=ix().cross.get(String(code)); if(main) p=findP(main); }   // çapraz barkod
   if(p){
     setupFoundSection(p);
   }else{
@@ -669,8 +664,10 @@ function passes(e){const d=dl(e.t);if(filter==='all')return true;if(filter==='ex
 
 function renderList(){
   const q=(document.getElementById('search-input')?.value||'').toLowerCase();
-  const all=[...DB.products.map(p=>({...p,rem:false})),...(DB.removed||[]).map(p=>({...p,rem:true}))];
-  updateChips(all);
+  const all = filter==='rem'
+    ? (DB.removed||[]).map(p=>({...p,rem:true}))
+    : sktProducts().map(p=>({...p,rem:isRemoved(p)}));
+  updateChips(sktProducts());
   let items=all.filter(p=>{
     const skts=getSKTs(p.b);
     if(filter==='rem')return p.rem;
@@ -729,7 +726,7 @@ function updateChips(all){
 // ===== INVENTORY =====
 function renderInventory(){
   const q=(document.getElementById('inv-search')?.value||'').toLowerCase();
-  const all=[...DB.products,...(DB.removed||[])];
+  const all=sktProducts();
   let nc=0,nw=0,no=0;
   all.forEach(p=>{
     const s=getSKTs(p.b);if(!s.length)return;
@@ -739,7 +736,12 @@ function renderInventory(){
   document.getElementById('ic').textContent=nc;
   document.getElementById('iw').textContent=nw;
   document.getElementById('io').textContent=no;
-  let items=all.filter(p=>!q||(p.a.toLowerCase().includes(q)||String(p.b).includes(q)));
+  const eslesir=p=>!q||(String(p.a).toLowerCase().includes(q)||String(p.b).includes(q));
+  let items=all.filter(eslesir);
+  // Hız: SKT girilmemiş ~11.500 ürünün hepsini ekrana basmak telefonu kilitliyordu; yalnız aramada, en çok 50
+  const sktsiz = q ? [...DB.products,...(DB.removed||[])].filter(p=>!getSKTs(p.b).length && eslesir(p)) : [];
+  const sktsizToplam = DB.products.length + (DB.removed||[]).length - all.length;
+  items = items.concat(sktsiz.slice(0,50));
   items.sort((a,b)=>{
     const as=getSKTs(a.b),bs=getSKTs(b.b);
     const ad=as.length?Math.min(...as.map(e=>dl(e.t))):9999;
@@ -776,11 +778,34 @@ function renderInventory(){
   mg('🟡 Uyarı (4-5 Gün)',groups.w,'var(--yellow)');
   mg('🟢 Güvenli',groups.o,'var(--green)');
   mg('📦 SKT Girilmemiş',groups.n,'var(--muted)');
+  if(!q && sktsizToplam>0) html+=`<div class="sec-title" style="color:var(--muted);">📦 SKT Girilmemiş (${sktsizToplam})</div><div style="font-size:13px;color:var(--muted);padding:4px 2px 12px;">Görmek için yukarıdaki kutuda ürün adı ya da barkod ara.</div>`;
+  else if(q && sktsiz.length>50) html+=`<div style="font-size:13px;color:var(--muted);padding:4px 2px 12px;">İlk 50 sonuç gösteriliyor, aramayı daralt.</div>`;
   document.getElementById('inv-container').innerHTML=html||`<div class="empty"><div class="ei">📦</div><p>Ürün yok</p></div>`;
 }
 
 // ===== EDIT =====
-function findP(b){return DB.products.find(x=>x.b===b)||(DB.removed||[]).find(x=>x.b===b);}
+// Hız: barkod → ürün ve çapraz barkod → ana barkod dizini. Liste değişince (dizi ya da boyut) kendiliğinden yenilenir.
+let _ix = {};
+function ix(){
+  const cm = DB.crossMap||{};
+  const cmN = Object.values(cm).reduce((a,v)=>a+(v||[]).length,0);
+  const rem = DB.removed||[];
+  if(_ix.p===DB.products && _ix.pl===DB.products.length && _ix.r===rem && _ix.rl===rem.length && _ix.cm===cm && _ix.cmN===cmN) return _ix;
+  const byB = new Map(), cross = new Map();
+  rem.forEach(p=>byB.set(String(p.b),p));
+  DB.products.forEach(p=>byB.set(String(p.b),p));          // aktif ürün, listeden çıkmış kaydın önüne geçer
+  Object.entries(cm).forEach(([main,list])=>(list||[]).forEach(c=>{ if(!cross.has(String(c))) cross.set(String(c),String(main)); }));
+  _ix = {p:DB.products, pl:DB.products.length, r:rem, rl:rem.length, cm:cm, cmN:cmN, byB:byB, cross:cross};
+  return _ix;
+}
+function findP(b){return ix().byB.get(String(b));}
+function isRemoved(p){return !!p && !DB.products.includes(p);}
+// SKT kaydı olan ürünler (11.500 ürünün hepsini değil, yalnız bunları dolaşmak yeterli)
+function sktProducts(){
+  const out=[];
+  Object.keys(DB.skts||{}).forEach(b=>{ if(!getSKTs(b).length) return; const p=findP(b); if(p) out.push(p); });
+  return out;
+}
 function quickAdd(b){
   const p=findP(b);if(!p)return;
   document.getElementById('manual-input').value=p.b;
@@ -1075,7 +1100,7 @@ async function reqNotif(){if(!('Notification' in window)){toast('Desteklenmiyor'
 function notify(t,b){if('Notification' in window&&Notification.permission==='granted')new Notification(t,{body:b});}
 async function silentCheck(){
   const ts=new Date().toISOString().split('T')[0];
-  const all=[...DB.products,...(DB.removed||[])];
+  const all=sktProducts();
   let changed=false;
   all.forEach(p=>getSKTs(p.b).forEach(e=>{
     const d=dl(e.t);const base=`${p.b}_${e.t}_${ts}`;

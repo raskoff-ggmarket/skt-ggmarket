@@ -624,15 +624,17 @@ function refreshHeader(){
 }
 
 function refreshListStatus(){
-  let y = DB.products.length>0
-    ? `✅ ${DB.products.length} ürün yüklü`
+  const el = document.getElementById('list-status');
+  const sayi = DB.products.length>0
+    ? `✅ ${DB.products.length.toLocaleString('tr-TR')} ürün yüklü`
     : 'Ürün listesi yüklenmedi — Güncelle butonuna bas';
   const g = DB.pg;
+  let tarih;
   if(g && g.zaman){
     const [t,sa] = String(g.zaman).split('T');
-    y += ` · Son liste yükleme: ${fmtD(t)} ${sa||''}${g.ekleyen?' ('+g.ekleyen+')':''}`;
-  }
-  document.getElementById('list-status').textContent = y;
+    tarih = `🕒 Son güncelleme: <b>${fmtD(t)}${sa?' '+sa:''}</b>` + (g.ekleyen?` · ${esc(g.ekleyen)}`:'') + (g.dosya?`<br><span style="font-size:11px;">📄 ${esc(g.dosya)}</span>`:'');
+  } else tarih = '🕒 Son güncelleme: kayıt yok (ilk Excel/CSV yüklemesinden sonra yazılır)';
+  el.innerHTML = `${sayi}<br>${tarih}`;
 }
 
 // ===== EXCEL / CSV'DEN ÜRÜN LİSTESİ (yalnız yönetici) =====

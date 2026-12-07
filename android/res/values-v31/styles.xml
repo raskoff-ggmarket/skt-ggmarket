@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 7 Ara 2026: Android 12+ açılış ekranı yeşil zemin + takvim simgesi (önce beyaz zemin, eski dükkân simgesi görünüyordu) -->
+    <style name="Tema" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#1B5E3B</item>
+        <item name="android:colorPrimaryDark">#1B5E3B</item>
+        <item name="android:colorAccent">#52B788</item>
+        <item name="android:statusBarColor">#1B5E3B</item>
+        <item name="android:windowBackground">#ECEEF2</item>
+        <item name="android:windowSplashScreenBackground">#1A5C3F</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_on</item>
+    </style>
+</resources>

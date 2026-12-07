@@ -129,6 +129,18 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
   <div class="spin"></div>
 </div>
 
+<div id="giris" style="display:none;position:fixed;inset:0;z-index:10000;background:var(--primary);align-items:center;justify-content:center;padding:24px;">
+  <div class="card" style="width:100%;max-width:360px;margin:0;">
+    <div style="text-align:center;font-size:44px;">🏪</div>
+    <div style="text-align:center;font-size:20px;font-weight:800;margin:4px 0 16px;">SKT Takip</div>
+    <input type="text" id="giris-ad" placeholder="Adın" autocomplete="username" style="margin-bottom:10px;" onkeyup="if(event.key==='Enter')document.getElementById('giris-pin').focus()">
+    <input type="password" id="giris-pin" placeholder="PIN" inputmode="numeric" autocomplete="current-password" style="margin-bottom:12px;" onkeyup="if(event.key==='Enter')girisYap()">
+    <button class="btn btn-primary" id="giris-btn" onclick="girisYap()">Giriş yap</button>
+    <div id="giris-hata" style="min-height:18px;font-size:13px;color:var(--red);text-align:center;margin-top:6px;"></div>
+    <div style="font-size:11px;color:var(--muted);text-align:center;margin-top:6px;">PIN'ini bilmiyorsan yöneticine sor.</div>
+  </div>
+</div>
+
 <div class="hdr">
   <div class="hdr-inner">
     <div><h1>🏪 SKT Takip <span id="app-ver" style="font-size:10px;font-weight:400;opacity:0.55;vertical-align:middle;"></span></h1><div class="hdr-sub" id="hdr-sub">Yükleniyor...</div></div>
@@ -267,6 +279,12 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 <!-- SETTINGS -->
 <div class="page" id="page-settings">
   <div class="card">
+    <div class="card-title">👤 Hesap</div>
+    <div id="hesap-bilgi" style="font-size:13px;line-height:1.7;margin-bottom:12px;"></div>
+    <button class="btn btn-secondary" onclick="cikisYap()">🚪 Çıkış yap</button>
+  </div>
+
+  <div class="card">
     <div class="card-title">📊 Ürün Listesi</div>
     <div id="list-status" style="font-size:13px;color:var(--muted);margin-bottom:14px;">Yükleniyor...</div>
     <button class="btn btn-primary" onclick="fetchProducts()">🔄 Ürün Listesini Güncelle</button>
@@ -347,7 +365,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v1.0.4';
+const APP_VERSION = 'v1.1.0';
 const GS_URL = 'https://script.google.com/macros/s/AKfycbwEEGizyIDFTEq01wD2Ogb6FJDq0oMC-sIm5KtTekiUHoHeaNDNoqS4sSCw0q43sTO9/exec';
 
 // ===== SOUNDS =====
@@ -394,6 +412,55 @@ function playBeep(type='scan'){
   }catch(e){}
 }
 const SKEY = 'skt-v6';
+// v1.1.0 (7 Ara 2026): giriş (ad + PIN), şube, Telegram anahtarı sunucuda. Oturum: {k, ad, sube, rol}
+const OKEY = 'skt-oturum';
+let OTURUM = null;
+try { OTURUM = JSON.parse(localStorage.getItem(OKEY)||'null'); } catch(e) {}
+function gsU(){ return GS_URL+'?k='+encodeURIComponent(OTURUM ? OTURUM.k : '')+'&'; }
+// Sunucu "oturum" hatası dönerse (süre doldu / kullanıcı pasif) giriş ekranı açılır
+const _fetch = window.fetch.bind(window);
+window.fetch = function(u, o){
+  return _fetch(u, o).then(r=>{
+    if(String(u).indexOf(GS_URL)===0){ r.clone().json().then(d=>{ if(d && d.error==='oturum') girisGoster('Oturumun sona erdi, tekrar giriş yap.'); }).catch(()=>{}); }
+    return r;
+  });
+};
+function girisGoster(mesaj){
+  document.getElementById('loading').style.display='none';
+  document.getElementById('giris').style.display='flex';
+  document.getElementById('giris-hata').textContent = mesaj||'';
+  setTimeout(()=>document.getElementById('giris-ad').focus(), 50);
+}
+async function girisYap(){
+  const ad=document.getElementById('giris-ad').value.trim(), pin=document.getElementById('giris-pin').value.trim();
+  const h=document.getElementById('giris-hata'), b=document.getElementById('giris-btn');
+  if(!ad||!pin){ h.textContent='Adını ve PIN\'ini yaz.'; return; }
+  b.disabled=true; h.textContent='Giriş yapılıyor...';
+  try{
+    const r=await fetchWithTimeout(GS_URL+'?action=login&u='+encodeURIComponent(ad)+'&p='+encodeURIComponent(pin), 15000);
+    const d=await r.json();
+    if(!d.ok){ h.textContent=d.error||'Giriş yapılamadı'; b.disabled=false; return; }
+    const onceki = OTURUM;
+    OTURUM={k:d.k, ad:d.ad, sube:d.sube, rol:d.rol};
+    localStorage.setItem(OKEY, JSON.stringify(OTURUM));
+    if(onceki && (onceki.sube!==d.sube || onceki.rol!==d.rol)){ DB.skts={}; DB.notifLog={}; lsSave(); }   // başka şubenin kayıtları kalmasın
+    document.getElementById('giris-pin').value='';
+    document.getElementById('giris').style.display='none';
+    b.disabled=false;
+    init();
+  }catch(e){ h.textContent='Bağlantı hatası, tekrar dene.'; b.disabled=false; }
+}
+function cikisYap(){
+  localStorage.removeItem(OKEY); OTURUM=null; currentUser='';
+  DB.skts={}; DB.notifLog={}; lsSave();
+  girisGoster('');
+}
+function oturumYaz(){
+  const ub=document.getElementById('user-badge');
+  if(ub) ub.textContent = OTURUM ? (OTURUM.ad+(OTURUM.sube?' · '+OTURUM.sube:'')) : '';
+  const h=document.getElementById('hesap-bilgi');
+  if(h) h.innerHTML = OTURUM ? `<b>${OTURUM.ad}</b><br>Şube: ${OTURUM.sube||'—'}<br>Yetki: ${OTURUM.rol==='yonetici'?'Yönetici (tüm şubeler)':'Çalışan (yalnız kendi şuben)'}` : '';
+}
 
 let DB = {products:[], removed:[], skts:{}, notifLog:{}};
 // skts = {barkod: [{id, t, n}]}
@@ -417,8 +484,8 @@ function fetchWithTimeout(url, ms=8000){
 
 async function gsLoad(){
   try{
-    const pr = fetchWithTimeout(GS_URL+'?action=products&t='+Date.now(), 15000);   // ürünler büyük: aynı anda başlasın
-    const r = await fetchWithTimeout(GS_URL+'?action=load&t='+Date.now());
+    const pr = fetchWithTimeout(gsU()+'action=products&v='+encodeURIComponent(DB.pv||'')+'&t='+Date.now(), 15000);   // ürünler büyük: aynı anda başlasın
+    const r = await fetchWithTimeout(gsU()+'action=load&t='+Date.now());
     const d = await r.json();
     if(d && d.skts !== undefined){
       DB.skts = d.skts || {};
@@ -427,7 +494,9 @@ async function gsLoad(){
     }
     const r2 = await pr;
     const d2 = await r2.json();
-    if(d2 && d2.products && d2.products.length){
+    if(d2 && d2.v) DB.pv = d2.v;
+    if(d2 && d2.same && DB.products.length) lsSave();
+    else if(d2 && d2.products && d2.products.length){
       const nb = new Set(d2.products.map(p=>p.b));
       DB.removed = (DB.removed||[]).filter(p=>!nb.has(p.b));
       DB.products.filter(p=>!nb.has(p.b)).forEach(p=>{ if(!DB.removed.find(r=>r.b===p.b)) DB.removed.push(p); });
@@ -450,7 +519,7 @@ async function gsSaveSKT(barkod, skt, adParam, sube){
     const p = findP(barkod);
     const ad = adParam || (p ? p.a : '') || '';
     const sb = sube || currentUser || '';
-    const url = GS_URL+'?action=saveskt&b='+encodeURIComponent(barkod)+'&t='+encodeURIComponent(skt.t)+'&n='+encodeURIComponent(skt.n||'')+'&id='+encodeURIComponent(skt.id)+'&a='+encodeURIComponent(ad)+'&s='+encodeURIComponent(sb)+'&ts='+Date.now();
+    const url = gsU()+'action=saveskt&b='+encodeURIComponent(barkod)+'&t='+encodeURIComponent(skt.t)+'&n='+encodeURIComponent(skt.n||'')+'&id='+encodeURIComponent(skt.id)+'&a='+encodeURIComponent(ad)+'&s='+encodeURIComponent(sb)+'&ts='+Date.now();
     const r = await fetch(url);
     const d = await r.json();
     return d.ok === true;
@@ -459,7 +528,7 @@ async function gsSaveSKT(barkod, skt, adParam, sube){
 
 async function gsDelSKT(barkod, id){
   try{
-    const url = GS_URL+'?action=delskt&b='+encodeURIComponent(barkod)+'&id='+encodeURIComponent(id)+'&ts='+Date.now();
+    const url = gsU()+'action=delskt&b='+encodeURIComponent(barkod)+'&id='+encodeURIComponent(id)+'&ts='+Date.now();
     const r = await fetch(url);
     const d = await r.json();
     return d.ok === true;
@@ -471,6 +540,9 @@ async function init(){
   const verEl = document.getElementById('app-ver');
   if(verEl) verEl.textContent = APP_VERSION;
   lsLoad();
+  if(!OTURUM || !OTURUM.k){ girisGoster(''); return; }
+  currentUser = OTURUM.sube || '';
+  oturumYaz();
   const ciz = ()=>{ refreshHeader(); refreshListStatus(); renderList(); renderInventory(); };
   // Hız: telefonda önceki veri varsa beklemeden aç; Google Sheets'ten güncel hâli arkada gelir ve ekran yenilenir
   const onbellek = DB.products && DB.products.length > 0;
@@ -502,8 +574,9 @@ function refreshListStatus(){
 async function fetchProducts(){
   toast('Ürün listesi güncelleniyor...');
   try{
-    const r = await fetch(GS_URL+'?action=products&t='+Date.now());
+    const r = await fetch(gsU()+'action=products&f=1&t='+Date.now());   // f=1: sunucu önbelleğini atla
     const d = await r.json();
+    if(d && d.v) DB.pv = d.v;
     if(d && d.products && d.products.length){
       // Merge: keep existing SKT data
       const existing = new Set(DB.products.map(p=>p.b));
@@ -600,11 +673,11 @@ async function saveSKT(){
   if(!d){toast('Tarih seçin!');return;}
   if(!DB.skts) DB.skts={};
   if(!DB.skts[curProduct.b]) DB.skts[curProduct.b]=[];
-  DB.skts[curProduct.b].push({id:Date.now(),t:d,n:document.getElementById('skt-not').value.trim()});
+  const newSKT = {id:Date.now(),t:d,n:document.getElementById('skt-not').value.trim(),s:currentUser,e:OTURUM?OTURUM.ad:''};
+  DB.skts[curProduct.b].push(newSKT);
   DB.skts[curProduct.b].sort((a,b)=>a.t.localeCompare(b.t));
   playBeep('save');
   toast('Kaydediliyor...');
-  const newSKT = DB.skts[curProduct.b][DB.skts[curProduct.b].length-1];
   const ok = await gsSaveSKT(curProduct.b, newSKT, curProduct.a, currentUser);
   toast(ok?'✅ SKT kaydedildi!':'✅ Yerel kaydedildi');
   refreshHeader();
@@ -693,7 +766,7 @@ function renderList(){
     const rows=skts.map((e,ri)=>{
       const d=dl(e.t);
       return`<div class="skt-row">
-        <div style="flex:1;min-width:0;"><div class="skt-date">${fmtD(e.t)}</div>${e.n?`<div class="skt-note">${e.n}</div>`:''}</div>
+        <div style="flex:1;min-width:0;"><div class="skt-date">${fmtD(e.t)}</div>${e.n?`<div class="skt-note">${e.n}</div>`:''}${(e.s||e.e)?`<div class="skt-note">${OTURUM&&OTURUM.rol==='yonetici'&&e.s?'📍 '+e.s:''}${e.e?(OTURUM&&OTURUM.rol==='yonetici'&&e.s?' · ':'')+'👤 '+e.e:''}</div>`:''}</div>
         ${sbadge(d)}
         <div class="skt-btns">
           <button class="ibtn" onclick="openEdit('${p.b}',${ri})">✏️</button>
@@ -884,7 +957,7 @@ async function saveNewProduct(barkod, ad, skt){
   }
   // Save to Sheets product list
   try{
-    const url = GS_URL+'?action=addproduct&b='+encodeURIComponent(barkod)+'&a='+encodeURIComponent(ad)+'&ts='+Date.now();
+    const url = gsU()+'action=addproduct&b='+encodeURIComponent(barkod)+'&a='+encodeURIComponent(ad)+'&ts='+Date.now();
     const r = await fetch(url);
     const d = await r.json();
     if(!d.ok && d.error) toast('⚠️ '+d.error);
@@ -894,7 +967,7 @@ async function saveNewProduct(barkod, ad, skt){
   if(skt){
     if(!DB.skts) DB.skts={};
     if(!DB.skts[barkod]) DB.skts[barkod]=[];
-    const newSKT = {id:Date.now(), t:skt, n:''};
+    const newSKT = {id:Date.now(), t:skt, n:'', s:currentUser, e:OTURUM?OTURUM.ad:''};
     DB.skts[barkod].push(newSKT);
     DB.skts[barkod].sort((a,b)=>a.t.localeCompare(b.t));
     await gsSaveSKT(barkod, newSKT, ad, currentUser);
@@ -972,7 +1045,7 @@ async function confirmCrossAndContinue(){
     DB.crossMap[mainBarkod].push(crossBarkod);
     lsSave();
     try{
-      const url = GS_URL+'?action=addcross&main='+encodeURIComponent(mainBarkod)+'&cross='+encodeURIComponent(crossBarkod)+'&ts='+Date.now();
+      const url = gsU()+'action=addcross&main='+encodeURIComponent(mainBarkod)+'&cross='+encodeURIComponent(crossBarkod)+'&ts='+Date.now();
       await fetch(url);
     }catch(e){}
     toast('✅ Çapraz barkod eklendi!');
@@ -1027,7 +1100,7 @@ async function submitCrossBarcode(){
   DB.crossMap[crossTarget].push(cross);
   lsSave();
   try{
-    const url = GS_URL+'?action=addcross&main='+encodeURIComponent(crossTarget)+'&cross='+encodeURIComponent(cross)+'&ts='+Date.now();
+    const url = gsU()+'action=addcross&main='+encodeURIComponent(crossTarget)+'&cross='+encodeURIComponent(cross)+'&ts='+Date.now();
     const r = await fetch(url);
     const d = await r.json();
     toast(d.ok?'✅ Çapraz barkod eklendi!':'⚠️ '+(d.error||'Hata'));
@@ -1038,7 +1111,7 @@ async function submitCrossBarcode(){
 
 async function fetchCrossBarcodes(){
   try{
-    const r = await fetchWithTimeout(GS_URL+'?action=crossbarcodes&t='+Date.now());
+    const r = await fetchWithTimeout(gsU()+'action=crossbarcodes&t='+Date.now());
     const d = await r.json();
     if(d && d.crossMap){ DB.crossMap = d.crossMap; lsSave(); }
   }catch(e){}
@@ -1079,18 +1152,16 @@ function buildReport(){
 async function sendReport(){
   toast('Rapor gönderiliyor...');
   try{
-    const r=await fetch('https://api.telegram.org/bot8654267425:AAGRfolJ5Q_hUNtBvmP6QMoqXHJ3yHCkoXk/sendMessage',{
-      method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({chat_id:'-1003857860560',text:buildReport(),parse_mode:'HTML'})
-    });
+    const r=await fetch(gsU()+'action=report&t='+Date.now());
     const d=await r.json();
-    toast(d.ok?'✅ Rapor gönderildi!':'❌ Gönderilemedi.');
-  }catch(e){toast('❌ Hata');}
+    toast(d.ok?'✅ Rapor gönderildi!':'❌ '+(d.error||'Gönderilemedi.'));
+  }catch(e){toast('❌ Bağlantı hatası');}
 }
 
 // ===== NOTIFICATIONS =====
 function checkNotifStatus(){
   const el=document.getElementById('notif-status');
+  if(!el) return;   // öğe sayfadan kaldırılmış; eskiden burada hata verip açılışı yarıda kesiyordu
   if(!('Notification' in window))el.textContent='Tarayıcı desteklemiyor';
   else if(Notification.permission==='granted')el.textContent='✅ İzin verildi';
   else if(Notification.permission==='denied')el.textContent='❌ Reddedildi';

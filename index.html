@@ -49,6 +49,10 @@ input,#giris-ad{width:100%;padding:11px 12px;border:2px solid var(--border);bord
 input:focus{outline:none;border-color:var(--accent);background:#fff;}
 #scan-wrap{width:100%;aspect-ratio:1;background:#0a0a0a;border-radius:12px;overflow:hidden;position:relative;margin-bottom:12px;}
 #scan-video{width:100%;height:100%;object-fit:cover;display:block;}
+.odak-halka{position:absolute;width:64px;height:64px;border:2px solid #52B788;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);animation:oh .7s ease-out forwards;}
+@keyframes oh{from{opacity:1;transform:translate(-50%,-50%) scale(1.3);}to{opacity:0;transform:translate(-50%,-50%) scale(.9);}}
+#scan-araclar{display:flex;gap:8px;margin-bottom:8px;}
+#scan-araclar .btn{flex:1;margin-bottom:0;padding:10px 6px;font-size:13px;}
 .scan-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;}
 .scan-frame{width:65%;height:40%;position:relative;border-radius:8px;box-shadow:0 0 0 2000px rgba(0,0,0,.5);}
 .sc{position:absolute;width:22px;height:22px;border-color:#52B788;border-style:solid;border-width:0;}
@@ -168,7 +172,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
       <button class="btn btn-primary" onclick="startScanner()">Kamerayı Başlat</button>
     </div>
     <div id="scan-live" class="hidden">
-      <div id="scan-wrap">
+      <div id="scan-wrap" onclick="dokunOdak(event)">
         <video id="scan-video" autoplay muted playsinline></video>
         <div class="scan-overlay">
           <div class="scan-frame">
@@ -179,7 +183,11 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
         </div>
       </div>
       <div id="scan-durum" style="text-align:center;font-size:13px;color:var(--muted);margin:-4px 0 10px;"></div>
-      <button class="btn btn-secondary hidden" id="scan-fener" onclick="fenerDegis()">🔦 Feneri aç</button>
+      <div id="scan-araclar">
+        <button class="btn btn-secondary hidden" id="scan-zoom" onclick="zoomDegis()">🔍 2×</button>
+        <button class="btn btn-secondary hidden" id="scan-fener" onclick="fenerDegis()">🔦 Fener</button>
+        <button class="btn btn-secondary hidden" id="scan-kamera" onclick="kameraDegis()">🔄 Kamera</button>
+      </div>
       <button class="btn btn-secondary" onclick="stopScanner()">⏹ Durdur</button>
     </div>
   </div>
@@ -373,7 +381,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v1.3.0';
+const APP_VERSION = 'v1.4.0';
 const GS_URL = 'https://script.google.com/macros/s/AKfycbzFXSeCPRTlN25K18O6MmE_9-zoiiL3s-JBefltWM6L5dNTy0FtUF9cPPxF1ObfEyRT1Q/exec';
 
 // ===== SOUNDS =====
@@ -652,6 +660,106 @@ function barkodHazirla(){
   if('BarcodeDetector' in window) return;
   setTimeout(()=>{ barkodOkuyucu().then(d=>d.detect(new ImageData(8,8))).catch(()=>{}); }, 3000);
 }
+// v1.4.0 (7 Ara 2026): çok kameralı telefonlarda "arka kamera" bazen odaklamayan geniş açı kamerası çıkıyor.
+// Otomatik odağı olan arka kamera aranır ve hatırlanır; elle değiştirilebilir. Varsayılan 2× yakınlaştırma
+// (telefon uzakta dururken barkod büyük görünür, kamera rahat netler). Görüntüye dokununca yeniden odaklar.
+const KAMERA_KEY = 'skt-kamera', ZOOM_KEY = 'skt-zoom';
+let scanZoom = 1;
+function akisAc(deviceId){
+  const v = {width:{ideal:1920}, height:{ideal:1080}};
+  if(deviceId) v.deviceId = {exact:deviceId}; else v.facingMode = {ideal:'environment'};
+  return navigator.mediaDevices.getUserMedia({video:v});
+}
+function yetenek(st){ try{ const t=st.getVideoTracks()[0]; return t.getCapabilities ? t.getCapabilities() : {}; }catch(e){ return {}; } }
+function akisKapat(st){ try{ st.getTracks().forEach(t=>t.stop()); }catch(e){} }
+async function arkaKameralar(){
+  try{
+    const d = (await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='videoinput');
+    const arka = d.filter(x=>/back|rear|arka|environment/i.test(x.label));
+    const l = arka.length ? arka : d;
+    const ana = x => /camera2 0\b|camera 0\b/.test(x.label) ? 1 : 0;      // Android'de "camera2 0" genelde ana kamera
+    return l.sort((a,b)=>ana(b)-ana(a));
+  }catch(e){ return []; }
+}
+async function kameraAc(){
+  const kayitli = localStorage.getItem(KAMERA_KEY);
+  if(kayitli && kayitli !== 'varsayilan'){
+    try{ return await akisAc(kayitli); }catch(e){ localStorage.removeItem(KAMERA_KEY); }
+  }
+  const st = await akisAc(null);
+  const c = yetenek(st);
+  // Telefon odak bilgisini vermiyorsa (iPhone gibi) ya da bu kamera zaten odaklıyorsa dokunma
+  if(kayitli === 'varsayilan' || !c.focusMode || c.focusMode.includes('continuous')){
+    try{ localStorage.setItem(KAMERA_KEY, kayitli || st.getVideoTracks()[0].getSettings().deviceId || 'varsayilan'); }catch(e){}
+    return st;
+  }
+  const simdiki = st.getVideoTracks()[0].getSettings().deviceId;
+  akisKapat(st);
+  for(const d of await arkaKameralar()){
+    if(d.deviceId === simdiki) continue;
+    try{
+      const y = await akisAc(d.deviceId);
+      const yc = yetenek(y);
+      if(yc.focusMode && yc.focusMode.includes('continuous')){ localStorage.setItem(KAMERA_KEY, d.deviceId); return y; }
+      akisKapat(y);
+    }catch(e){}
+  }
+  localStorage.setItem(KAMERA_KEY, 'varsayilan');                 // bulunamadı: bir daha aramasın
+  return akisAc(null);
+}
+async function kameraDegis(){
+  if(!scanStream) return;
+  const liste = await arkaKameralar();
+  if(liste.length < 2){ toast('Başka arka kamera yok'); return; }
+  const simdiki = scanStream.getVideoTracks()[0].getSettings().deviceId;
+  const i = liste.findIndex(d=>d.deviceId===simdiki);
+  const sonraki = liste[(i+1) % liste.length];
+  localStorage.setItem(KAMERA_KEY, sonraki.deviceId);
+  stopScanner();
+  toast('Kamera ' + ((i+1) % liste.length + 1) + ' / ' + liste.length);
+  startScanner();
+}
+function zoomSecenekleri(c){ return c.zoom && c.zoom.max >= 1.5 ? [1,2,3].filter(z=>z <= c.zoom.max + 0.01) : []; }
+async function zoomUygula(z){
+  if(!scanStream) return;
+  const c = yetenek(scanStream);
+  if(!c.zoom) return;
+  z = Math.max(c.zoom.min || 1, Math.min(c.zoom.max, z));
+  try{ await scanStream.getVideoTracks()[0].applyConstraints({advanced:[{zoom:z}]}); scanZoom = z; }catch(e){}
+  document.getElementById('scan-zoom').textContent = '🔍 ' + Math.round(scanZoom) + '×';
+}
+function zoomDegis(){
+  if(!scanStream) return;
+  const se = zoomSecenekleri(yetenek(scanStream));
+  if(!se.length) return;
+  const z = se[(se.indexOf(Math.round(scanZoom)) + 1) % se.length];
+  try{ localStorage.setItem(ZOOM_KEY, String(z)); }catch(e){}
+  zoomUygula(z);
+}
+async function dokunOdak(ev){
+  if(!scanStream) return;
+  const w = document.getElementById('scan-wrap'), r = w.getBoundingClientRect();
+  const x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
+  const h = document.createElement('div'); h.className = 'odak-halka';
+  h.style.left = (x*100)+'%'; h.style.top = (y*100)+'%';
+  w.appendChild(h); setTimeout(()=>h.remove(), 800);
+  const t = scanStream.getVideoTracks()[0], c = yetenek(scanStream);
+  const fm = c.focusMode || [];
+  const adv = {};
+  if(c.pointsOfInterest !== undefined){
+    // Görüntü kare alana "cover" ile sığdırılıyor: dokunulan noktayı video karesine çevir
+    const s = t.getSettings(), vw = s.width || 1, vh = s.height || 1, k = Math.min(vw, vh);
+    adv.pointsOfInterest = [{x: ((vw-k)/2 + x*k)/vw, y: ((vh-k)/2 + y*k)/vh}];
+  }
+  if(fm.includes('single-shot')) adv.focusMode = 'single-shot';
+  else if(fm.includes('continuous')) adv.focusMode = 'continuous';
+  if(!Object.keys(adv).length) return;
+  try{
+    await t.applyConstraints({advanced:[adv]});
+    if(adv.focusMode === 'single-shot' && fm.includes('continuous'))
+      setTimeout(()=>{ if(scanStream) t.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{}); }, 2000);
+  }catch(e){}
+}
 async function startScanner(){
   if(!DB.products.length){toast('Önce ürün listesini güncelleyin!');return;}
   document.getElementById('scan-placeholder').classList.add('hidden');
@@ -661,7 +769,7 @@ async function startScanner(){
   const okuyucuP = barkodOkuyucu();            // kamera açılırken okuyucu da yüklensin
   okuyucuP.catch(()=>{});
   try{
-    scanStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+    scanStream = await kameraAc();
   }catch(e){ toast('Kamera açılamadı: '+(e.message||e.name)); stopScanner(); return; }
   const video = document.getElementById('scan-video');
   video.srcObject = scanStream;
@@ -671,12 +779,16 @@ async function startScanner(){
     const cap = track.getCapabilities ? track.getCapabilities() : {};
     if(cap.focusMode && cap.focusMode.includes('continuous')) await track.applyConstraints({advanced:[{focusMode:'continuous'}]});
     document.getElementById('scan-fener').classList.toggle('hidden', !cap.torch);
+    const zs = zoomSecenekleri(cap);
+    document.getElementById('scan-zoom').classList.toggle('hidden', !zs.length);
+    if(zs.length) await zoomUygula(Number(localStorage.getItem(ZOOM_KEY) || 2));
+    arkaKameralar().then(l=>document.getElementById('scan-kamera').classList.toggle('hidden', l.length < 2));
   }catch(e){}
   let okuyucu;
   try{ okuyucu = await okuyucuP; }
   catch(e){ toast('Barkod okuyucu yüklenemedi (internet?). Barkodu elle girin.'); stopScanner(); return; }
   if(!scanStream) return;                       // bu arada Durdur'a basıldı
-  durum.textContent = 'Barkodu çerçevenin içine getirin';
+  durum.textContent = 'Barkodu çerçeveye getirin · bulanıksa ekrana dokunun';
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', {willReadFrequently:true});
   let son = '', sonSay = 0;
@@ -713,7 +825,7 @@ async function fenerDegis(){
   scanTorch = !scanTorch;
   try{ await scanStream.getVideoTracks()[0].applyConstraints({advanced:[{torch:scanTorch}]}); }
   catch(e){ scanTorch = false; toast('Fener açılamadı'); }
-  document.getElementById('scan-fener').textContent = scanTorch ? '🔦 Feneri kapat' : '🔦 Feneri aç';
+  document.getElementById('scan-fener').textContent = scanTorch ? '🔦 Kapat' : '🔦 Fener';
 }
 
 function stopScanner(){
@@ -722,7 +834,9 @@ function stopScanner(){
   if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null;}
   const v=document.getElementById('scan-video');if(v)v.srcObject=null;
   scanTorch=false;
-  const f=document.getElementById('scan-fener'); if(f){ f.textContent='🔦 Feneri aç'; f.classList.add('hidden'); }
+  const f=document.getElementById('scan-fener'); if(f){ f.textContent='🔦 Fener'; f.classList.add('hidden'); }
+  ['scan-zoom','scan-kamera'].forEach(i=>{ const b=document.getElementById(i); if(b) b.classList.add('hidden'); });
+  scanZoom=1;
   document.getElementById('scan-live').classList.add('hidden');
   document.getElementById('scan-placeholder').classList.remove('hidden');
 }

@@ -97,14 +97,16 @@ function oturum(k) {
   const u = kullanicilar().find(x => x.ad === t.ad && x.aktif);
   return u ? { ad: u.ad, sube: u.sube, rol: u.rol } : null;
 }
-function giris(ad, pin) {
-  ad = String(ad || '').trim(); pin = String(pin || '').trim();
+function norm(x) { return String(x || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr'); }
+// Giriş şube adı + PIN ile. Aynı şubede birden çok satır varsa PIN'i tutan satır seçilir.
+function giris(sube, pin) {
+  const s = norm(sube); pin = String(pin || '').trim();
   if (!ozellik('SECRET')) return { ok: false, error: 'Kurulum yapılmamış: Apps Script\'te "kurulum" fonksiyonunu çalıştır' };
-  const c = CacheService.getScriptCache(), anahtar = 'hata_' + ad.toLowerCase();
+  const c = CacheService.getScriptCache(), anahtar = 'hata_' + s;
   const n = Number(c.get(anahtar) || 0);
   if (n >= 5) return { ok: false, error: 'Çok fazla hatalı deneme. 15 dakika sonra tekrar dene.' };
-  const u = kullanicilar().find(x => x.aktif && x.ad.toLowerCase() === ad.toLowerCase());
-  if (!u || !u.pin || u.pin !== pin) { c.put(anahtar, String(n + 1), 900); return { ok: false, error: 'Ad ya da PIN hatalı' }; }
+  const u = kullanicilar().find(x => x.aktif && x.pin && norm(x.sube) === s && x.pin === pin);
+  if (!s || !u) { c.put(anahtar, String(n + 1), 900); return { ok: false, error: 'Şube ya da PIN hatalı' }; }
   c.remove(anahtar);
   return { ok: true, k: tokenUret(u), ad: u.ad, sube: u.sube, rol: u.rol };
 }

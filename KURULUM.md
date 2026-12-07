@@ -1,6 +1,6 @@
 # SKT Takip v1.1 — Kurulum
 
-v1.1 ile gelenler: çalışan girişi (ad + PIN), şube ayrımı, kayıtlarda "Ekleyen", Telegram anahtarı sunucuda,
+v1.1 ile gelenler: şube girişi (şube + PIN), şube ayrımı, kayıtlarda "Ekleyen", Telegram anahtarı sunucuda,
 aynı anda kayıtta kilit, hızlı açılış. Uygulama (`index.html`) ve sunucu (`apps-script.gs`) **birlikte**
 güncellenmeli: yeni uygulama eski sunucuyla, eski uygulama yeni sunucuyla çalışmaz. Adımları sırayla yap ve
 3–6. adımları arka arkaya bitir.
@@ -46,7 +46,7 @@ Sheets'te **Kullanıcılar** sayfasına her çalışan için bir satır:
 - **Çalışan** (Rol boş) yalnız kendi şubesinin kayıtlarını görür ve siler.
 - Şubesi boş eski kayıtlar herkese görünür. Birine ait olsun istersen Sheets'te `SKT_DATA` sayfasında Şube sütununu doldur.
 - İşten ayrılan çalışanın Aktif'ini `hayır` yap: en geç 5 dakikada uygulamadan düşer.
-- Ad ve PIN'i çalışana kendin ilet. Aynı adı iki kişiye verme.
+- Girişte **Şube** adı + PIN yazılır (büyük/küçük harf fark etmez). Aynı şubede birden çok satır olabilir; PIN'leri farklı olmalı. Ad sütunu kayıtlarda "Ekleyen" olarak görünür.
 
 ## 7. Yeni sürüm olarak yayınla (adres değişmez)
 **Dağıt › Dağıtımları yönet** → mevcut dağıtımın yanındaki ✏️ → **Sürüm: Yeni sürüm** → **Dağıt**.
@@ -63,8 +63,8 @@ git push origin main
 GitHub Pages 1–2 dakikada güncellenir. Telefonlarda uygulamayı kapatıp aç; giriş ekranı gelir.
 
 ## Sorun olursa
-- **"Ad ya da PIN hatalı"**: Kullanıcılar sayfasında ad aynen yazılmış mı, Aktif `evet` mi? 5 hatalı denemeden sonra
-  o ad 15 dakika kilitlenir.
+- **"Şube ya da PIN hatalı"**: Kullanıcılar sayfasında şube aynen yazılmış mı, Aktif `evet` mi? 5 hatalı denemeden sonra
+  o şube 15 dakika kilitlenir.
 - **"Kurulum yapılmamış"**: 5. adımı çalıştır.
 - **Rapor gitmiyor**: 4. adımdaki özellikler doğru mu? Telegram'da bot grupta mı?
 - **Sheets'te ürün listesini elle değiştirdim, uygulamada görünmüyor**: Ayarlar › Ürün Listesini Güncelle (sunucu

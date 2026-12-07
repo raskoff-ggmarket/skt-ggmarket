@@ -133,7 +133,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
   <div class="card" style="width:100%;max-width:360px;margin:0;">
     <div style="text-align:center;font-size:44px;">🏪</div>
     <div style="text-align:center;font-size:20px;font-weight:800;margin:4px 0 16px;">SKT Takip</div>
-    <input type="text" id="giris-ad" placeholder="Adın" autocomplete="username" style="margin-bottom:10px;" onkeyup="if(event.key==='Enter')document.getElementById('giris-pin').focus()">
+    <input type="text" id="giris-ad" placeholder="Şube" autocomplete="username" autocapitalize="characters" style="margin-bottom:10px;" onkeyup="if(event.key==='Enter')document.getElementById('giris-pin').focus()">
     <input type="password" id="giris-pin" placeholder="PIN" autocomplete="current-password" style="margin-bottom:12px;" onkeyup="if(event.key==='Enter')girisYap()">
     <button class="btn btn-primary" id="giris-btn" onclick="girisYap()">Giriş yap</button>
     <div id="giris-hata" style="min-height:18px;font-size:13px;color:var(--red);text-align:center;margin-top:6px;"></div>
@@ -365,7 +365,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v1.1.0';
+const APP_VERSION = 'v1.1.1';
 const GS_URL = 'https://script.google.com/macros/s/AKfycbzFXSeCPRTlN25K18O6MmE_9-zoiiL3s-JBefltWM6L5dNTy0FtUF9cPPxF1ObfEyRT1Q/exec';
 
 // ===== SOUNDS =====
@@ -434,7 +434,7 @@ function girisGoster(mesaj){
 async function girisYap(){
   const ad=document.getElementById('giris-ad').value.trim(), pin=document.getElementById('giris-pin').value.trim();
   const h=document.getElementById('giris-hata'), b=document.getElementById('giris-btn');
-  if(!ad||!pin){ h.textContent='Adını ve PIN\'ini yaz.'; return; }
+  if(!ad||!pin){ h.textContent='Şubeni ve PIN\'ini yaz.'; return; }
   b.disabled=true; h.textContent='Giriş yapılıyor...';
   try{
     const r=await fetchWithTimeout(GS_URL+'?action=login&u='+encodeURIComponent(ad)+'&p='+encodeURIComponent(pin), 15000);

@@ -178,6 +178,8 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
           </div>
         </div>
       </div>
+      <div id="scan-durum" style="text-align:center;font-size:13px;color:var(--muted);margin:-4px 0 10px;"></div>
+      <button class="btn btn-secondary hidden" id="scan-fener" onclick="fenerDegis()">🔦 Feneri aç</button>
       <button class="btn btn-secondary" onclick="stopScanner()">⏹ Durdur</button>
     </div>
   </div>
@@ -371,7 +373,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v1.2.0';
+const APP_VERSION = 'v1.3.0';
 const GS_URL = 'https://script.google.com/macros/s/AKfycbzFXSeCPRTlN25K18O6MmE_9-zoiiL3s-JBefltWM6L5dNTy0FtUF9cPPxF1ObfEyRT1Q/exec';
 
 // ===== SOUNDS =====
@@ -488,7 +490,8 @@ let filter = 'all';
 let curProduct = null;
 let editTarget = null;
 let scanStream = null;
-let scanInterval = null;
+let scanInterval = null;   // v1.3: setTimeout döngüsü (aynı anda iki okuma çalışmaz)
+let scanTorch = false;
 let scannerOn = false;
 
 // ===== STORAGE =====
@@ -574,6 +577,7 @@ async function init(){
   ciz();
   if(!onbellek) checkNotifStatus();
   silentCheck();
+  barkodHazirla();
 }
 
 function refreshHeader(){
@@ -630,36 +634,95 @@ function goTab(t){
 }
 
 // ===== SCANNER =====
+// v1.3.0 (7 Ara 2026): telefonun kendi barkod okuyucusu yoksa (Android uygulaması/WebView, iPhone, bazı tarayıcılar)
+// ZXing (zxing-wasm) yedeği kullanılır. Yalnız çerçevenin içi okunur; fener, sürekli odak, titreşim.
+const BARKOD_TURLERI = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf'];
+const BARKOD_YEDEK = 'https://fastly.jsdelivr.net/npm/barcode-detector@3.2.5/dist/es/ponyfill.min.js';
+let _barkodSinifi = null;
+async function barkodOkuyucu(){
+  if(!_barkodSinifi){
+    let yerli = false;
+    try{ if('BarcodeDetector' in window){ const f = await BarcodeDetector.getSupportedFormats(); yerli = f.includes('ean_13'); } }catch(e){}
+    _barkodSinifi = yerli ? window.BarcodeDetector : (await import(BARKOD_YEDEK)).BarcodeDetector;
+  }
+  return new _barkodSinifi({formats: BARKOD_TURLERI});
+}
+// Yedek okuyucuyu açılıştan sonra arkada hazırla: ilk okutmada bekleme olmasın
+function barkodHazirla(){
+  if('BarcodeDetector' in window) return;
+  setTimeout(()=>{ barkodOkuyucu().then(d=>d.detect(new ImageData(8,8))).catch(()=>{}); }, 3000);
+}
 async function startScanner(){
   if(!DB.products.length){toast('Önce ürün listesini güncelleyin!');return;}
   document.getElementById('scan-placeholder').classList.add('hidden');
   document.getElementById('scan-live').classList.remove('hidden');
-  if(!('BarcodeDetector' in window)){toast('Bu tarayıcı desteklemiyor, manuel girin.');stopScanner();return;}
+  const durum = document.getElementById('scan-durum');
+  durum.textContent = 'Kamera açılıyor…';
+  const okuyucuP = barkodOkuyucu();            // kamera açılırken okuyucu da yüklensin
+  okuyucuP.catch(()=>{});
   try{
-    scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
-    const video=document.getElementById('scan-video');
-    video.srcObject=scanStream; await video.play();
-    const detector=new BarcodeDetector({formats:['ean_13','ean_8','code_128','upc_a','upc_e','code_39','itf']});
-    const canvas=document.createElement('canvas');
-    const ctx=canvas.getContext('2d');
-    scannerOn=true;
-    scanInterval=setInterval(async()=>{
-      if(!scannerOn||video.readyState<2)return;
-      canvas.width=video.videoWidth; canvas.height=video.videoHeight;
-      ctx.drawImage(video,0,0);
+    scanStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+  }catch(e){ toast('Kamera açılamadı: '+(e.message||e.name)); stopScanner(); return; }
+  const video = document.getElementById('scan-video');
+  video.srcObject = scanStream;
+  try{ await video.play(); }catch(e){}
+  const track = scanStream.getVideoTracks()[0];
+  try{
+    const cap = track.getCapabilities ? track.getCapabilities() : {};
+    if(cap.focusMode && cap.focusMode.includes('continuous')) await track.applyConstraints({advanced:[{focusMode:'continuous'}]});
+    document.getElementById('scan-fener').classList.toggle('hidden', !cap.torch);
+  }catch(e){}
+  let okuyucu;
+  try{ okuyucu = await okuyucuP; }
+  catch(e){ toast('Barkod okuyucu yüklenemedi (internet?). Barkodu elle girin.'); stopScanner(); return; }
+  if(!scanStream) return;                       // bu arada Durdur'a basıldı
+  durum.textContent = 'Barkodu çerçevenin içine getirin';
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', {willReadFrequently:true});
+  let son = '', sonSay = 0;
+  scannerOn = true;
+  const tur = async ()=>{
+    if(!scannerOn) return;
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if(video.readyState >= 2 && vw){
+      // Ekrandaki kare alan videonun ortası; çerçeve onun %65×%40'ı. Biraz geniş kırp (%85×%55): kenara kayan barkod da okunsun
+      const k = Math.min(vw, vh), cw = Math.round(k*0.85), ch = Math.round(k*0.55);
+      canvas.width = cw; canvas.height = ch;
+      ctx.drawImage(video, (vw-cw)/2, (vh-ch)/2, cw, ch, 0, 0, cw, ch);
       try{
-        const codes=await detector.detect(canvas);
-        if(codes.length>0){const code=codes[0].rawValue;if(code&&code.length>=4){stopScanner();handleBarcode(code);}}
+        const kodlar = await okuyucu.detect(canvas);
+        const c = kodlar.find(x=>x.rawValue && x.rawValue.length>=4);
+        if(c && scannerOn){
+          // EAN/UPC kendi kontrol hanesiyle doğrulanır; diğerlerinde aynı sonucu iki kez görünce kabul et
+          const guclu = ['ean_13','ean_8','upc_a','upc_e'].includes(c.format);
+          if(c.rawValue === son) sonSay++; else { son = c.rawValue; sonSay = 1; }
+          if(guclu || sonSay >= 2){
+            try{ if(navigator.vibrate) navigator.vibrate(60); }catch(e){}
+            stopScanner(); handleBarcode(c.rawValue); return;
+          }
+        }
       }catch(e){}
-    },200);
-  }catch(e){toast('Kamera hatası: '+e.message);stopScanner();}
+    }
+    if(scannerOn) scanInterval = setTimeout(tur, 50);
+  };
+  tur();
+}
+
+async function fenerDegis(){
+  if(!scanStream) return;
+  scanTorch = !scanTorch;
+  try{ await scanStream.getVideoTracks()[0].applyConstraints({advanced:[{torch:scanTorch}]}); }
+  catch(e){ scanTorch = false; toast('Fener açılamadı'); }
+  document.getElementById('scan-fener').textContent = scanTorch ? '🔦 Feneri kapat' : '🔦 Feneri aç';
 }
 
 function stopScanner(){
-  if(scanInterval){clearInterval(scanInterval);scanInterval=null;}
+  scannerOn=false;
+  if(scanInterval){clearTimeout(scanInterval);scanInterval=null;}
   if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null;}
   const v=document.getElementById('scan-video');if(v)v.srcObject=null;
-  scannerOn=false;
+  scanTorch=false;
+  const f=document.getElementById('scan-fener'); if(f){ f.textContent='🔦 Feneri aç'; f.classList.add('hidden'); }
   document.getElementById('scan-live').classList.add('hidden');
   document.getElementById('scan-placeholder').classList.remove('hidden');
 }

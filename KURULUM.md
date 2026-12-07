@@ -46,7 +46,7 @@ Sheets'te **Kullanıcılar** sayfasına her çalışan için bir satır:
 - **Çalışan** (Rol boş) yalnız kendi şubesinin kayıtlarını görür ve siler.
 - Şubesi boş eski kayıtlar herkese görünür. Birine ait olsun istersen Sheets'te `SKT_DATA` sayfasında Şube sütununu doldur.
 - İşten ayrılan çalışanın Aktif'ini `hayır` yap: en geç 5 dakikada uygulamadan düşer.
-- Çalışan girişte **Şube** adı + PIN yazar; yönetici kendi **Ad**ı + PIN ile girer (büyük/küçük harf fark etmez). Aynı şubede birden çok satır olabilir; PIN'leri farklı olmalı. Ad sütunu kayıtlarda "Ekleyen" olarak görünür.
+- Girişte listeden **Şube** seçilir + PIN yazılır (yönetici de kendi şubesiyle girer; yetkisi Rol sütunundan gelir) (büyük/küçük harf fark etmez). Aynı şubede birden çok satır olabilir; PIN'leri farklı olmalı. Ad sütunu kayıtlarda "Ekleyen" olarak görünür.
 
 ## 7. Yeni sürüm olarak yayınla (adres değişmez)
 **Dağıt › Dağıtımları yönet** → mevcut dağıtımın yanındaki ✏️ → **Sürüm: Yeni sürüm** → **Dağıt**.

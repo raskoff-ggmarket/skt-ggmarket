@@ -98,16 +98,20 @@ function oturum(k) {
   return u ? { ad: u.ad, sube: u.sube, rol: u.rol } : null;
 }
 function norm(x) { return String(x || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr'); }
-// Giriş: çalışan şube adı + PIN, yönetici ad + PIN. Aynı şubede birden çok satır varsa PIN'i tutan satır seçilir.
+// Giriş: listeden şube + PIN (yönetici de kendi şubesiyle girer; rolü Kullanıcılar sayfasından gelir).
+// Aynı şubede birden çok satır varsa PIN'i tutan satır seçilir.
+function subeler() {
+  const g = {};
+  kullanicilar().filter(x => x.aktif && x.sube).forEach(x => { g[norm(x.sube)] = g[norm(x.sube)] || x.sube; });
+  return Object.values(g).sort((x, y) => x.localeCompare(y, 'tr'));
+}
 function giris(sube, pin) {
   const s = norm(sube); pin = String(pin || '').trim();
   if (!ozellik('SECRET')) return { ok: false, error: 'Kurulum yapılmamış: Apps Script\'te "kurulum" fonksiyonunu çalıştır' };
   const c = CacheService.getScriptCache(), anahtar = 'hata_' + s;
   const n = Number(c.get(anahtar) || 0);
   if (n >= 5) return { ok: false, error: 'Çok fazla hatalı deneme. 15 dakika sonra tekrar dene.' };
-  // Çalışan şube adıyla girer; yönetici kendi adıyla (ör. MASTER) girer.
-  const u = kullanicilar().find(x => x.aktif && x.pin && x.pin === pin &&
-    (x.rol === 'yonetici' ? norm(x.ad) === s : norm(x.sube) === s));
+    const u = kullanicilar().find(x => x.aktif && x.pin && x.pin === pin && norm(x.sube) === s);
   if (!s || !u) { c.put(anahtar, String(n + 1), 900); return { ok: false, error: 'Şube ya da PIN hatalı' }; }
   c.remove(anahtar);
   return { ok: true, k: tokenUret(u), ad: u.ad, sube: u.sube, rol: u.rol };
@@ -119,6 +123,7 @@ function doGet(e) {
   const a = q.action || '';
   try {
     if (a === 'login') return json(giris(q.u, q.p));
+    if (a === 'subeler') return json({ ok: true, subeler: subeler() });   // girişsiz: yalnız şube adları
     const u = oturum(q.k);
     if (!u) return json({ ok: false, error: 'oturum' });
     switch (a) {

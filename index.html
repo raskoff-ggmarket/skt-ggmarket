@@ -46,7 +46,7 @@ body{font-family:'Outfit',sans-serif;background:var(--bg);color:var(--text);min-
 .fg{margin-bottom:12px;}
 .fg:last-child{margin-bottom:0;}
 label{display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;}
-input,#giris-ad{width:100%;padding:11px 12px;border:2px solid var(--border);border-radius:10px;font-family:'Outfit',sans-serif;font-size:14px;color:var(--text);background:var(--bg);}
+input,#giris-ad,.ly-sec{width:100%;padding:11px 12px;border:2px solid var(--border);border-radius:10px;font-family:'Outfit',sans-serif;font-size:14px;color:var(--text);background:var(--bg);}
 input:focus{outline:none;border-color:var(--accent);background:#fff;}
 #scan-wrap{width:100%;aspect-ratio:1;background:#0a0a0a;border-radius:12px;overflow:hidden;position:relative;margin-bottom:12px;}
 #scan-video{width:100%;height:100%;object-fit:cover;display:block;}
@@ -300,7 +300,11 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
     <div id="list-status" style="font-size:13px;color:var(--muted);margin-bottom:14px;">Yükleniyor...</div>
     <button class="btn btn-primary" onclick="fetchProducts()">🔄 Ürün Listesini Güncelle</button>
     <button class="btn btn-secondary" onclick="openAddProduct()">➕ Manuel Ürün Ekle</button>
-    <p style="font-size:11px;color:var(--muted);margin-top:8px;">Google Sheets'teki "Ürün Listesi" sekmesinden çeker.</p>
+    <div id="liste-yukle-alan" style="display:none;">
+      <button class="btn btn-teal" onclick="document.getElementById('liste-dosya').click()">📤 Excel / CSV'den Liste Yükle</button>
+      <input type="file" id="liste-dosya" accept=".xlsx,.xls,.csv,.txt" style="display:none;" onchange="listeDosyaSecildi(this)">
+    </div>
+    <p style="font-size:11px;color:var(--muted);margin-top:8px;">Google Sheets'teki "Ürün Listesi" sekmesinden çeker.<span id="liste-yukle-not" style="display:none;"> Excel/CSV yüklersen yalnız barkod ve ürün adı alınır; stok, fiyat gibi sütunlar alınmaz.</span></p>
   </div>
 
   <div class="card">
@@ -365,6 +369,24 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
   </div>
 </div>
 
+<!-- ÜRÜN LİSTESİ YÜKLE (yönetici) -->
+<div class="overlay" id="lyukle-ov" onclick="if(event.target===this)listeYukleKapat()">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">📤 Ürün Listesi Yükle</div>
+    <div id="ly-dosya" style="font-size:13px;color:var(--muted);margin-bottom:12px;word-break:break-all;"></div>
+    <div class="fg"><label>Barkod sütunu</label><select id="ly-bc" class="ly-sec" onchange="listeOnizle()"></select></div>
+    <div class="fg"><label>Ürün adı sütunu</label><select id="ly-ac" class="ly-sec" onchange="listeOnizle()"></select></div>
+    <div id="ly-ozet" style="font-size:13px;margin-bottom:8px;"></div>
+    <div id="ly-ornek" style="font-size:12px;background:var(--bg);border-radius:10px;padding:8px 10px;margin-bottom:12px;max-height:160px;overflow:auto;"></div>
+    <p style="font-size:11px;color:var(--muted);margin:0 0 12px;">Yüklenince Google Sheets'teki "Ürün Listesi" bu dosyayla tamamen değişir. SKT kayıtları silinmez.</p>
+    <div class="modal-row">
+      <button class="btn btn-secondary" onclick="listeYukleKapat()">İptal</button>
+      <button class="btn btn-primary" id="ly-gonder" onclick="listeGonder()">📤 Yükle</button>
+    </div>
+  </div>
+</div>
+
 <!-- EDIT MODAL -->
 <div class="overlay" id="edit-ov" onclick="if(event.target===this)closeEdit()">
   <div class="modal">
@@ -382,7 +404,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v1.4.0';
+const APP_VERSION = 'v1.5.0';
 const GS_URL = 'https://script.google.com/macros/s/AKfycbzFXSeCPRTlN25K18O6MmE_9-zoiiL3s-JBefltWM6L5dNTy0FtUF9cPPxF1ObfEyRT1Q/exec';
 
 // ===== SOUNDS =====
@@ -489,6 +511,8 @@ function oturumYaz(){
   const ub=document.getElementById('user-badge');
   if(ub) ub.textContent = OTURUM ? (OTURUM.ad+(OTURUM.sube?' · '+OTURUM.sube:'')) : '';
   const h=document.getElementById('hesap-bilgi');
+  const yon = !!(OTURUM && OTURUM.rol==='yonetici');
+  ['liste-yukle-alan','liste-yukle-not'].forEach(id=>{ const x=document.getElementById(id); if(x) x.style.display = yon ? '' : 'none'; });
   if(h) h.innerHTML = OTURUM ? `<b>${OTURUM.ad}</b><br>Şube: ${OTURUM.sube||'—'}<br>Yetki: ${OTURUM.rol==='yonetici'?'Yönetici (tüm şubeler)':'Çalışan (yalnız kendi şuben)'}` : '';
 }
 
@@ -526,6 +550,7 @@ async function gsLoad(){
     const r2 = await pr;
     const d2 = await r2.json();
     if(d2 && d2.v) DB.pv = d2.v;
+    if(d2 && d2.g !== undefined) DB.pg = d2.g;
     if(d2 && d2.same && DB.products.length) lsSave();
     else if(d2 && d2.products && d2.products.length){
       const nb = new Set(d2.products.map(p=>p.b));
@@ -599,9 +624,122 @@ function refreshHeader(){
 }
 
 function refreshListStatus(){
-  document.getElementById('list-status').textContent = DB.products.length>0
+  let y = DB.products.length>0
     ? `✅ ${DB.products.length} ürün yüklü`
     : 'Ürün listesi yüklenmedi — Güncelle butonuna bas';
+  const g = DB.pg;
+  if(g && g.zaman){
+    const [t,sa] = String(g.zaman).split('T');
+    y += ` · Son liste yükleme: ${fmtD(t)} ${sa||''}${g.ekleyen?' ('+g.ekleyen+')':''}`;
+  }
+  document.getElementById('list-status').textContent = y;
+}
+
+// ===== EXCEL / CSV'DEN ÜRÜN LİSTESİ (yalnız yönetici) =====
+// Dosyadan yalnız barkod + ürün adı alınır; stok, fiyat vb. sütunlar sunucuya hiç gönderilmez.
+let LY = null;   // {ad, satirlar, basSatir, sutunlar}
+const LY_BARKOD = [/barkod/,/barcode/,/^ean/,/^gtin/,/^no$/,/stok ?kod/,/^kod$/,/ürün ?kod|urun ?kod/];
+const LY_AD = [/ürün ?ad|urun ?ad/,/açıklama|aciklama/,/^ürün$|^urun$/,/^ad$|^adı$|^adi$/,/isim|^name|tanım|tanim/,/ürün|urun/];
+function lyHucre(v){
+  if(v==null) return '';
+  if(typeof v==='number') return Number.isInteger(v) ? v.toLocaleString('fullwide',{useGrouping:false}) : String(v);
+  return String(v).replace(/\s+/g,' ').trim();
+}
+async function listeDosyaSecildi(inp){
+  const f = inp.files && inp.files[0]; inp.value='';
+  if(!f) return;
+  if(typeof XLSX==='undefined'){ toast('❌ Excel okuyucu yüklenemedi, interneti kontrol et'); return; }
+  toast('Dosya okunuyor...');
+  try{
+    let wb;
+    if(/\.(csv|txt)$/i.test(f.name)){
+      const buf = new Uint8Array(await f.arrayBuffer());
+      let txt = new TextDecoder('utf-8').decode(buf);
+      if(txt.indexOf('\uFFFD')>=0) txt = new TextDecoder('windows-1254').decode(buf);   // Türkçe Excel CSV'si
+      wb = XLSX.read(txt, {type:'string', raw:true});                                   // raw: barkodlar metin kalsın
+    } else {
+      wb = XLSX.read(new Uint8Array(await f.arrayBuffer()), {type:'array'});
+    }
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const satirlar = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:''}).map(r=>r.map(lyHucre));
+    if(!satirlar.length){ toast('❌ Dosya boş'); return; }
+    // Başlık satırı: ilk 15 satırda barkod ve ad sütunu bulunan ilk satır
+    let basSatir = -1, bc = -1, ac = -1;
+    for(let i=0;i<Math.min(15,satirlar.length) && basSatir<0;i++){
+      const h = satirlar[i].map(x=>x.toLocaleLowerCase('tr'));
+      const bul = (desen, haric) => { for(const d of desen){ const j=h.findIndex((x,k)=>k!==haric && d.test(x)); if(j>=0) return j; } return -1; };
+      const b = bul(LY_BARKOD, -1), a = bul(LY_AD, b);
+      if(b>=0 && a>=0){ basSatir=i; bc=b; ac=a; }
+    }
+    const genis = Math.max(...satirlar.slice(0,200).map(r=>r.length));
+    if(basSatir<0){
+      // Başlık yok: içerikten tahmin (çoğu rakam olan sütun barkod, en uzun yazılı sütun ad)
+      const ornek = satirlar.slice(0,200);
+      let enR=-1, enY=-1, rS=-1, yS=-1;
+      for(let j=0;j<genis;j++){
+        const deg = ornek.map(r=>r[j]||'').filter(Boolean);
+        const rak = deg.filter(x=>/^\d{4,14}$/.test(x)).length / (deg.length||1);
+        const yaz = deg.filter(x=>/[A-Za-zÇĞİÖŞÜçğıöşü]{3}/.test(x)).reduce((a,x)=>a+x.length,0);
+        if(rak>enR){enR=rak;rS=j;}
+        if(yaz>enY && j!==rS){enY=yaz;yS=j;}
+      }
+      bc = rS>=0?rS:0; ac = (yS>=0 && yS!==bc)?yS:(bc===0?1:0);
+    }
+    const sutunlar = [];
+    for(let j=0;j<genis;j++){
+      const harf = XLSX.utils.encode_col(j);
+      const bas = basSatir>=0 ? (satirlar[basSatir][j]||'') : '';
+      sutunlar.push(harf + (bas ? ' — '+bas : ''));
+    }
+    LY = {ad:f.name, satirlar, basSatir, sutunlar};
+    const sec = (id, v) => { const s=document.getElementById(id); s.innerHTML = sutunlar.map((x,j)=>`<option value="${j}">${esc(x)}</option>`).join(''); s.value=String(v); };
+    sec('ly-bc', bc); sec('ly-ac', ac);
+    document.getElementById('ly-dosya').textContent = '📄 '+f.name+' · '+(satirlar.length - (basSatir+1))+' satır';
+    listeOnizle();
+    document.getElementById('lyukle-ov').classList.add('open');
+  }catch(e){ toast('❌ Dosya okunamadı: '+e.message); }
+}
+function esc(x){ return String(x).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function listeHazirla(){
+  if(!LY) return {liste:[], atlanan:0, tekrar:0};
+  const bc = +document.getElementById('ly-bc').value, ac = +document.getElementById('ly-ac').value;
+  const gor = new Set(), liste = []; let atlanan = 0, tekrar = 0;
+  LY.satirlar.slice(LY.basSatir+1).forEach(r=>{
+    const b = String(r[bc]||'').replace(/\s/g,''), a = r[ac]||'';
+    if(!b && !a) return;                                   // boş satır
+    if(!b || !a || b.length<4 || !/^[0-9A-Za-z\-]+$/.test(b)){ atlanan++; return; }   // kategori/ara başlık satırları
+    if(gor.has(b)){ tekrar++; return; }
+    gor.add(b); liste.push({b, a});
+  });
+  return {liste, atlanan, tekrar};
+}
+function listeOnizle(){
+  const {liste, atlanan, tekrar} = listeHazirla();
+  const bc = document.getElementById('ly-bc').value, ac = document.getElementById('ly-ac').value;
+  const ayni = bc===ac;
+  const fark = DB.products.length ? ` (şu an ${DB.products.length})` : '';
+  document.getElementById('ly-ozet').innerHTML = ayni
+    ? '⚠️ Barkod ve ürün adı için farklı sütun seç.'
+    : `<b>${liste.length}</b> ürün yüklenecek${fark}` + (atlanan?` · ${atlanan} satır atlandı (barkodsuz/kategori)`:'') + (tekrar?` · ${tekrar} tekrar eden barkod`:'');
+  document.getElementById('ly-ornek').innerHTML = liste.slice(0,6).map(p=>`<div style="padding:3px 0;border-bottom:1px solid var(--border);"><b>${esc(p.b)}</b> · ${esc(p.a)}</div>`).join('') + (liste.length>6?`<div style="padding-top:4px;color:var(--muted);">… ve ${liste.length-6} ürün daha</div>`:'');
+  document.getElementById('ly-gonder').disabled = ayni || liste.length<10;
+}
+function listeYukleKapat(){ document.getElementById('lyukle-ov').classList.remove('open'); LY=null; }
+async function listeGonder(){
+  const {liste} = listeHazirla();
+  if(liste.length<10){ toast('❌ Yüklenecek ürün yok'); return; }
+  const btn = document.getElementById('ly-gonder'); btn.disabled = true; btn.textContent = '⏳ Yükleniyor...';
+  try{
+    const r = await fetch(gsU()+'action=urunyukle', {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
+                                                     body: JSON.stringify({liste, dosya: LY ? LY.ad : ''})});
+    const d = await r.json();
+    if(!d || !d.ok){ toast('❌ '+((d&&d.error)||'Yüklenemedi')); return; }
+    DB.pg = d.g;
+    listeYukleKapat();
+    toast(`✅ ${d.adet} ürün Sheets'e yüklendi`);
+    await fetchProducts();
+  }catch(e){ toast('❌ Bağlantı hatası: '+e.message); }
+  finally{ btn.disabled = false; btn.textContent = '📤 Yükle'; }
 }
 
 // ===== FETCH PRODUCTS FROM SHEETS =====
@@ -611,6 +749,7 @@ async function fetchProducts(){
     const r = await fetch(gsU()+'action=products&f=1&t='+Date.now());   // f=1: sunucu önbelleğini atla
     const d = await r.json();
     if(d && d.v) DB.pv = d.v;
+    if(d && d.g !== undefined) DB.pg = d.g;
     if(d && d.products && d.products.length){
       // Merge: keep existing SKT data
       const existing = new Set(DB.products.map(p=>p.b));

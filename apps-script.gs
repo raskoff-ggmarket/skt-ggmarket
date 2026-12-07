@@ -43,7 +43,7 @@ function metin(v) {
 }
 // İlk satır başlık mı? (Barkod/Ürün/Ad yazıyorsa)
 function baslikVar(satirlar) {
-  return satirlar.length > 0 && /barkod|ürün|urun|ad\b|tarih/i.test(satirlar[0].map(String).join(' '));
+  return satirlar.length > 0 && /barkod|ürün|urun|ad\b|tarih|açıklama/i.test(satirlar[0].map(String).join(' '));
 }
 function veriSatirlari(s) {
   const t = s.getDataRange().getValues();
@@ -129,7 +129,7 @@ function doGet(e) {
     switch (a) {
       case 'me': return json({ ok: true, ad: u.ad, sube: u.sube, rol: u.rol });
       case 'load': return json(sktYukle(u));
-      case 'products': return json(urunler(q.v, q.f === '1'));
+      case 'products': { const r = urunler(q.v, q.f === '1'); r.g = urunGuncelleme(); return json(r); }
       case 'crossbarcodes': return json({ crossMap: caprazlar() });
       case 'saveskt': return json(kilitli(() => sktKaydet(u, q)));
       case 'delskt': return json(kilitli(() => sktSil(u, q)));
@@ -139,6 +139,22 @@ function doGet(e) {
       case 'report': return json(raporGonder(u.rol === 'yonetici' ? '' : u.sube));
     }
     return json({ ok: false, error: 'Bilinmeyen işlem: ' + a });
+  } catch (err) {
+    return json({ ok: false, error: String((err && err.message) || err) });
+  }
+}
+
+// Büyük veri (Excel/CSV'den ürün listesi) POST ile gelir: ?k=…&action=urunyukle, gövde JSON {liste:[{b,a}], dosya}
+// İstemci Content-Type text/plain gönderir (CORS ön isteği olmasın).
+function doPost(e) {
+  const q = (e && e.parameter) || {};
+  try {
+    const u = oturum(q.k);
+    if (!u) return json({ ok: false, error: 'oturum' });
+    let g = {};
+    try { g = JSON.parse((e.postData && e.postData.contents) || '{}'); } catch (x) { return json({ ok: false, error: 'Geçersiz veri' }); }
+    if (q.action === 'urunyukle') return json(kilitli(() => urunListesiYukle(u, g)));
+    return json({ ok: false, error: 'Bilinmeyen işlem: ' + q.action });
   } catch (err) {
     return json({ ok: false, error: String((err && err.message) || err) });
   }
@@ -201,8 +217,8 @@ function urunSutunlari(s) {
   const bas = s.getRange(1, 1, 1, Math.max(2, s.getLastColumn ? s.getLastColumn() : 2)).getValues()[0].map(h => String(h).toLowerCase().trim());
   let bc = 0, ac = 1;
   bas.forEach((h, i) => {
-    if (h.indexOf('barkod') >= 0 || h.indexOf('barcode') >= 0) bc = i;
-    if (h.indexOf('ürün') >= 0 || h.indexOf('urun') >= 0 || h === 'ad' || h === 'adı') ac = i;
+    if (h.indexOf('barkod') >= 0 || h.indexOf('barcode') >= 0 || h === 'no') bc = i;
+    if (h.indexOf('ürün') >= 0 || h.indexOf('urun') >= 0 || h === 'ad' || h === 'adı' || h.indexOf('açıklama') >= 0) ac = i;
   });
   return { bc: bc, ac: ac };
 }
@@ -247,6 +263,31 @@ function urunEkle(q) {
   s.getRange(satir, ac + 1).setValue(a);
   CacheService.getScriptCache().remove('urun_surum');
   return { ok: true };
+}
+
+function urunGuncelleme() {
+  try { return JSON.parse(ozellik('URUN_GUNCELLEME') || 'null'); } catch (e) { return null; }
+}
+// Yönetici Excel/CSV'den listeyi yükler: "Ürün Listesi" sayfası tamamen yenilenir (yalnız Barkod + Ürün Adı).
+function urunListesiYukle(u, g) {
+  if (u.rol !== 'yonetici') return { ok: false, error: 'Yalnız yönetici ürün listesi yükleyebilir' };
+  const gorulen = {}, satirlar = [];
+  (Array.isArray(g.liste) ? g.liste : []).forEach(x => {
+    const b = String((x && x.b) || '').trim(), a = String((x && x.a) || '').trim().replace(/\s+/g, ' ');
+    if (!b || !a || gorulen[b]) return;
+    gorulen[b] = 1; satirlar.push([b, a]);
+  });
+  if (satirlar.length < 10) return { ok: false, error: 'Listede yeterli ürün yok (' + satirlar.length + ')' };
+  const s = sayfa(SAYFA_URUN);
+  s.clearContents();
+  s.getRange(1, 1, satirlar.length + 1, 1).setNumberFormat('@');   // barkod metin (baştaki sıfırlar kalsın)
+  s.getRange(1, 1, 1, 2).setValues([['Barkod', 'Ürün Adı']]);
+  s.getRange(2, 1, satirlar.length, 2).setValues(satirlar);
+  const bilgi = { zaman: Utilities.formatDate(new Date(), tz(), "yyyy-MM-dd'T'HH:mm"), ekleyen: u.ad, adet: satirlar.length,
+                  dosya: String(g.dosya || '').slice(0, 120) };
+  PropertiesService.getScriptProperties().setProperty('URUN_GUNCELLEME', JSON.stringify(bilgi));
+  CacheService.getScriptCache().remove('urun_surum');
+  return { ok: true, adet: satirlar.length, g: bilgi };
 }
 
 // ---------------------------------------------------------------- çapraz barkodlar

@@ -297,6 +297,12 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
     <button class="btn btn-secondary" onclick="exportExcel()">💾 SKT Listesini Excel İndir</button>
   </div>
 
+  <div class="card" id="android-bildirim" style="display:none;">
+    <div class="card-title">🔔 Bildirim</div>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">Her sabah 09:00'da şubende SKT'si 5 gün içinde dolan ürünler varsa telefona bildirim gelir. Uygulama kapalıyken de çalışır.</p>
+    <button class="btn btn-secondary" onclick="SKTAndroid.dene()">🔔 Şimdi dene</button>
+  </div>
+
   <div class="card">
     <div class="card-title">📱 Telegram</div>
     <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">Otomatik rapor her gün 09:00'da Google Apps Script üzerinden gönderilir.</p>
@@ -365,7 +371,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v1.1.2';
+const APP_VERSION = 'v1.2.0';
 const GS_URL = 'https://script.google.com/macros/s/AKfycbzFXSeCPRTlN25K18O6MmE_9-zoiiL3s-JBefltWM6L5dNTy0FtUF9cPPxF1ObfEyRT1Q/exec';
 
 // ===== SOUNDS =====
@@ -416,12 +422,15 @@ const SKEY = 'skt-v6';
 const OKEY = 'skt-oturum';
 let OTURUM = null;
 try { OTURUM = JSON.parse(localStorage.getItem(OKEY)||'null'); } catch(e) {}
+// v1.2.0: Android uygulaması (APK) içindeysek sabah bildirimi için oturumu uygulamaya ver
+const ANDROID = typeof window.SKTAndroid !== 'undefined';
+function androidOturum(){ try{ if(ANDROID) SKTAndroid.oturum(GS_URL, OTURUM ? OTURUM.k : '', OTURUM ? (OTURUM.sube||'') : ''); }catch(e){} }
 function gsU(){ return GS_URL+'?k='+encodeURIComponent(OTURUM ? OTURUM.k : '')+'&'; }
 // Sunucu "oturum" hatası dönerse (süre doldu / kullanıcı pasif) giriş ekranı açılır
 const _fetch = window.fetch.bind(window);
 window.fetch = function(u, o){
   return _fetch(u, o).then(r=>{
-    if(String(u).indexOf(GS_URL)===0){ r.clone().json().then(d=>{ if(d && d.error==='oturum') girisGoster('Oturumun sona erdi, tekrar giriş yap.'); }).catch(()=>{}); }
+    if(String(u).indexOf(GS_URL)===0){ r.clone().json().then(d=>{ if(d && d.error==='oturum'){ OTURUM=null; androidOturum(); } if(d && d.error==='oturum') girisGoster('Oturumun sona erdi, tekrar giriş yap.'); }).catch(()=>{}); }
     return r;
   });
 };
@@ -461,6 +470,7 @@ async function girisYap(){
 }
 function cikisYap(){
   localStorage.removeItem(OKEY); OTURUM=null; currentUser='';
+  androidOturum();
   DB.skts={}; DB.notifLog={}; lsSave();
   girisGoster('');
 }
@@ -552,6 +562,8 @@ async function init(){
   if(!OTURUM || !OTURUM.k){ girisGoster(''); return; }
   currentUser = OTURUM.sube || '';
   oturumYaz();
+  androidOturum();
+  if(ANDROID){ const k=document.getElementById('android-bildirim'); if(k) k.style.display=''; }
   const ciz = ()=>{ refreshHeader(); refreshListStatus(); renderList(); renderInventory(); };
   // Hız: telefonda önceki veri varsa beklemeden aç; Google Sheets'ten güncel hâli arkada gelir ve ekran yenilenir
   const onbellek = DB.products && DB.products.length > 0;
@@ -1134,7 +1146,9 @@ function exportExcel(){
   if(rows.length===1){toast('Dışa aktarılacak veri yok!');return;}
   const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:30},{wch:15},{wch:14},{wch:20},{wch:14},{wch:12}];
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'SKT');
-  XLSX.writeFile(wb,`SKT_${new Date().toISOString().split('T')[0]}.xlsx`);
+  const ad=`SKT_${new Date().toISOString().split('T')[0]}.xlsx`;
+  if(ANDROID){ SKTAndroid.excel(ad, XLSX.write(wb,{bookType:'xlsx',type:'base64'})); return; }
+  XLSX.writeFile(wb,ad);
   toast('✅ Excel indirildi!');
 }
 

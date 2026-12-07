@@ -1,0 +1,177 @@
+package com.ggmarket.skt;
+
+import android.app.Activity;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+
+/**
+ * SKT Takip: GitHub Pages'teki uygulamayı tam ekran açar. Arayüz sunucudan geldiği için site güncellenince
+ * APK'yı yeniden kurmak gerekmez. Sayfa, giriş yapınca oturumu SKTAndroid köprüsüyle buraya verir;
+ * Sabah alarmı bu oturumla her gün 09:00'da şubenin yaklaşan SKT'lerini sorup bildirim gösterir.
+ */
+public class MainActivity extends Activity {
+    static final String ADRES = "https://raskoff-ggmarket.github.io/skt-ggmarket/";
+    static final String HOST = "raskoff-ggmarket.github.io";
+    private static final int KAMERA = 2, BILDIRIM = 1;
+    private WebView w;
+    private PermissionRequest bekleyen;          // kamera izni sorulurken sayfanın isteği
+    private boolean cevrimdisiDenendi = false;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        w = new WebView(this);
+        WebSettings s = w.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);                    // oturum + önbellek localStorage'da
+        s.setMediaPlaybackRequiresUserGesture(false);    // barkod kamerası
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        w.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if (HOST.equals(u.getHost())) return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception e) { /* yok */ }
+                return true;                              // dış bağlantılar tarayıcıda açılır
+            }
+
+            @Override
+            public void onPageStarted(WebView v, String url, Bitmap f) { cevrimdisiDenendi = false; }
+
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                // İnternet yoksa sayfanın son kayıtlı hâlini aç (veriler zaten telefonda önbellekte)
+                if (r.isForMainFrame() && !cevrimdisiDenendi) {
+                    cevrimdisiDenendi = true;
+                    v.getSettings().setCacheMode(WebSettings.LOAD_CACHE_ELSE_NETWORK);
+                    v.loadUrl(ADRES);
+                    v.postDelayed(() -> v.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT), 3000);
+                }
+            }
+        });
+        w.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest r) {
+                runOnUiThread(() -> {
+                    if (!HOST.equals(r.getOrigin().getHost())) { r.deny(); return; }
+                    if (checkSelfPermission("android.permission.CAMERA") == PackageManager.PERMISSION_GRANTED) {
+                        r.grant(r.getResources());
+                    } else {
+                        bekleyen = r;
+                        requestPermissions(new String[]{"android.permission.CAMERA"}, KAMERA);
+                    }
+                });
+            }
+        });
+        w.addJavascriptInterface(new Kopru(this), "SKTAndroid");
+        setContentView(w);
+        if (b != null) w.restoreState(b);
+        else w.loadUrl(ADRES);
+
+        Sabah.kanal(this);
+        Sabah.kur(this);
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, BILDIRIM);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int kod, String[] izin, int[] sonuc) {
+        if (kod == KAMERA && bekleyen != null) {
+            if (sonuc.length > 0 && sonuc[0] == PackageManager.PERMISSION_GRANTED) bekleyen.grant(bekleyen.getResources());
+            else bekleyen.deny();
+            bekleyen = null;
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        w.saveState(b);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (w.canGoBack()) w.goBack(); else super.onBackPressed();
+    }
+
+    @Override
+    protected void onResume() { super.onResume(); w.onResume(); }
+
+    @Override
+    protected void onPause() { w.onPause(); super.onPause(); }
+
+    /** Sayfadan çağrılan köprü (index.html: window.SKTAndroid). */
+    static class Kopru {
+        private final Activity a;
+        Kopru(Activity a) { this.a = a; }
+
+        /** Giriş/çıkışta sayfa çağırır. k boşsa çıkış yapılmıştır. */
+        @JavascriptInterface
+        public void oturum(String url, String k, String sube) {
+            // Oturum anahtarı yalnız Google Apps Script adresine gider
+            if (url == null || !url.startsWith("https://script.google.com/")) return;
+            SharedPreferences.Editor e = Sabah.ayar(a).edit();
+            e.putString("url", url).putString("k", k == null ? "" : k).putString("sube", sube == null ? "" : sube);
+            e.apply();
+        }
+
+        /** Ayarlar › Bildirim › Şimdi dene */
+        @JavascriptInterface
+        public void dene() {
+            a.runOnUiThread(() -> Toast.makeText(a, "Kontrol ediliyor…", Toast.LENGTH_SHORT).show());
+            new Thread(() -> Sabah.calis(a, true)).start();
+        }
+
+        /** Excel'i İndirilenler'e kaydet (WebView kendisi dosya indiremez). */
+        @JavascriptInterface
+        public void excel(String ad, String b64) {
+            String mesaj;
+            try {
+                byte[] veri = Base64.decode(b64, Base64.DEFAULT);
+                ad = ad.replaceAll("[^A-Za-z0-9_.-]", "_");
+                mesaj = "✅ İndirilenler klasörüne kaydedildi: " + ad;
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.MediaColumns.DISPLAY_NAME, ad);
+                    v.put(MediaStore.MediaColumns.MIME_TYPE, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    Uri u = a.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    try (OutputStream o = a.getContentResolver().openOutputStream(u)) { o.write(veri); }
+                } else {
+                    File f = new File(a.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), ad);
+                    try (FileOutputStream o = new FileOutputStream(f)) { o.write(veri); }
+                    mesaj = "✅ Kaydedildi: " + f.getAbsolutePath();
+                }
+            } catch (Exception ex) {
+                mesaj = "❌ Excel kaydedilemedi";
+            }
+            final String m = mesaj;
+            a.runOnUiThread(() -> Toast.makeText(a, m, Toast.LENGTH_LONG).show());
+        }
+    }
+
+}

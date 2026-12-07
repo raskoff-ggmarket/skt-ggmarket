@@ -135,6 +135,7 @@ function doGet(e) {
       case 'delskt': return json(kilitli(() => sktSil(u, q)));
       case 'addproduct': return json(kilitli(() => urunEkle(q)));
       case 'addcross': return json(kilitli(() => caprazEkle(q)));
+      case 'ozet': return json(ozet(u));
       case 'report': return json(raporGonder(u.rol === 'yonetici' ? '' : u.sube));
     }
     return json({ ok: false, error: 'Bilinmeyen işlem: ' + a });
@@ -273,19 +274,30 @@ function gunFarki(t) {
   const d = new Date(String(t).slice(0, 10) + 'T00:00:00');
   return Math.round((d - bugun) / 864e5);
 }
-function raporMetni(sube) {
+// 5 gün içinde SKT'si dolan / geçen kayıtlar. ok(s): bu şubenin kaydı dahil mi
+function yaklasanlar(ok) {
   const { satirlar } = veriSatirlari(sayfa(SAYFA_SKT));
   const acil = [], krit = [], uyari = [];
   let adlar = null;                                       // eski kayıtlarda ürün adı boş olabilir
   const adBul = b => { if (!adlar) { adlar = {}; urunOku().forEach(p => { adlar[p.b] = p.a; }); } return adlar[b] || b; };
   satirlar.forEach(r => {
     const b = metin(r[1]), t = metin(r[2]), s = metin(r[5]);
-    if (!b || !t || (sube && s && s !== sube)) return;
+    if (!b || !t || !ok(s)) return;
     const d = gunFarki(t);
     if (isNaN(d)) return;
     const x = { ad: metin(r[0]) || adBul(b), b: b, d: d, s: s };
     if (d < 0) acil.push(x); else if (d <= 3) krit.push(x); else if (d <= 5) uyari.push(x);
   });
+  return { acil: acil, krit: krit, uyari: uyari };
+}
+// Android uygulamasının sabah bildirimi: girişteki şubenin (yöneticiye hepsinin) yaklaşan kayıtları
+function ozet(u) {
+  const y = yaklasanlar(s => gorebilir(u, s));
+  const sirala = a => a.sort((x, z) => x.d - z.d);
+  return { ok: true, sube: u.sube, rol: u.rol, kayitlar: sirala(y.acil).concat(sirala(y.krit), sirala(y.uyari)) };
+}
+function raporMetni(sube) {
+  const { acil, krit, uyari } = yaklasanlar(s => !sube || !s || s === sube);
   const tarih = Utilities.formatDate(new Date(), tz(), 'dd.MM.yyyy');
   const sat = x => '• ' + html(x.b) + ' - ' + html(x.ad) + (x.s ? ' [' + html(x.s) + ']' : '');
   let m = '📊 <b>GÜNLÜK SKT RAPORU (' + tarih + ')</b>' + (sube ? ' · ' + html(sube) : '') + '\n';

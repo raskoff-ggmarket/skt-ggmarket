@@ -70,3 +70,13 @@ GitHub Pages 1–2 dakikada güncellenir. Telefonlarda uygulamayı kapatıp aç;
 - **Sheets'te ürün listesini elle değiştirdim, uygulamada görünmüyor**: Ayarlar › Ürün Listesini Güncelle (sunucu
   önbelleği 6 saat; düğme önbelleği atlar).
 - **Geri dönmek**: 2. adımdaki eski kodu yapıştırıp 7. adımı tekrarla, GitHub'da önceki `index.html`'e dön.
+
+## Android uygulaması (APK, v1.2)
+- İndirme: https://raskoff-ggmarket.github.io/skt-ggmarket/skt-takip.apk (telefonda "bilinmeyen kaynaklara izin ver" bir kez).
+- Arayüz GitHub Pages'ten gelir: `index.html` güncellenince APK'yı yeniden kurmak gerekmez.
+- Bildirim: her sabah 09:00 uygulama sunucuya `action=ozet` ile sorar, şubede 5 gün içinde dolan/geçmiş SKT varsa
+  bildirim gösterir (kapalıyken de). Ayarlar › Bildirim › "Şimdi dene" ile denenir. Oturum 30 gün; dolunca bildirim
+  "uygulamayı açıp giriş yap" der.
+- Derleme: `android/build.sh` (Mac, Homebrew openjdk@17 + Android SDK). İmza anahtarı depoda değil:
+  `~/android/skt-takip.jks` + `~/android/skt-takip.pass` — kaybolursa eski kurulumların üstüne güncelleme yapılamaz.
+  Yeni sürümde `VC` (sürüm kodu) artırılmalı: `VC=2 VN=1.1 ./android/build.sh`.

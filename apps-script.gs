@@ -162,7 +162,18 @@ function doPost(e) {
 
 // ---------------------------------------------------------------- SKT kayıtları
 // SKT_DATA sütunları: Ürün Adı · Barkod · Tarih · Not · ID · Şube · Ekleyen
-function gorebilir(u, sube) { return u.rol === 'yonetici' || !sube || sube === u.sube; }
+// 8 Ara 2026 (kullanıcı: "Master göcek olarak girdiğim sktleri diğer şubeler de görebilsin"): yöneticinin şubesindeki
+// (merkez) kayıtları tüm şubeler GÖRÜR ama yalnız yönetici düzenler/siler (bir şube silerse herkesten kalkmasın).
+function merkezSubeler() {
+  const m = {};
+  kullanicilar().filter(x => x.aktif && x.rol === 'yonetici' && x.sube).forEach(x => { m[norm(x.sube)] = 1; });
+  return m;
+}
+let _merkez = null;
+function merkezMi(sube) { if (!_merkez) _merkez = merkezSubeler(); return !!sube && !!_merkez[norm(sube)]; }
+function duzenleyebilir(u, sube) { return u.rol === 'yonetici' || !sube || sube === u.sube; }
+function gorebilir(u, sube) { return duzenleyebilir(u, sube) || merkezMi(sube); }
+function duzenlemeHatasi(sube) { return merkezMi(sube) ? 'Bu kaydı yalnız yönetici değiştirebilir' : 'Bu kayıt başka şubenin'; }
 
 function sktYukle(u) {
   const { satirlar } = veriSatirlari(sayfa(SAYFA_SKT));
@@ -171,7 +182,9 @@ function sktYukle(u) {
     const b = metin(r[1]); if (!b) return;
     const s = metin(r[5]);
     if (!gorebilir(u, s)) return;
-    (skts[b] = skts[b] || []).push({ id: metin(r[4]), t: metin(r[2]), n: metin(r[3]), s: s, e: metin(r[6]) });
+    const k = { id: metin(r[4]), t: metin(r[2]), n: metin(r[3]), s: s, e: metin(r[6]) };
+    if (!duzenleyebilir(u, s)) k.m = 1;                    // merkez kaydı: bu kullanıcı yalnız görür
+    (skts[b] = skts[b] || []).push(k);
   });
   let notifLog = {};
   const meta = tablo().getSheetByName('META');            // v1: bildirim kaydı META!A1'de
@@ -188,7 +201,7 @@ function sktKaydet(u, q) {
   const i = satirlar.findIndex(r => metin(r[4]) === id && metin(r[1]) === b);
   if (i >= 0) {                                        // düzenleme: aynı ID
     const eskiSube = metin(satirlar[i][5]);
-    if (!gorebilir(u, eskiSube)) return { ok: false, error: 'Bu kayıt başka şubenin' };
+    if (!duzenleyebilir(u, eskiSube)) return { ok: false, error: duzenlemeHatasi(eskiSube) };
     s.getRange(ilk + i, 3, 1, 2).setValues([[t, String(q.n || '')]]);
     if (!eskiSube && u.sube) s.getRange(ilk + i, 6).setValue(u.sube);
     return { ok: true };
@@ -206,7 +219,7 @@ function sktSil(u, q) {
   const { satirlar, ilk } = veriSatirlari(s);
   const i = satirlar.findIndex(r => metin(r[4]) === id && metin(r[1]) === b);
   if (i < 0) return { ok: true };                      // zaten yok
-  if (!gorebilir(u, metin(satirlar[i][5]))) return { ok: false, error: 'Bu kayıt başka şubenin' };
+  if (!duzenleyebilir(u, metin(satirlar[i][5]))) return { ok: false, error: duzenlemeHatasi(metin(satirlar[i][5])) };
   s.deleteRow(ilk + i);
   return { ok: true };
 }
@@ -338,7 +351,7 @@ function ozet(u) {
   return { ok: true, sube: u.sube, rol: u.rol, kayitlar: sirala(y.acil).concat(sirala(y.krit), sirala(y.uyari)) };
 }
 function raporMetni(sube) {
-  const { acil, krit, uyari } = yaklasanlar(s => !sube || !s || s === sube);
+  const { acil, krit, uyari } = yaklasanlar(s => !sube || !s || s === sube || merkezMi(s));
   const tarih = Utilities.formatDate(new Date(), tz(), 'dd.MM.yyyy');
   const sat = x => '• ' + html(x.b) + ' - ' + html(x.ad) + (x.s ? ' [' + html(x.s) + ']' : '');
   let m = '📊 <b>GÜNLÜK SKT RAPORU (' + tarih + ')</b>' + (sube ? ' · ' + html(sube) : '') + '\n';

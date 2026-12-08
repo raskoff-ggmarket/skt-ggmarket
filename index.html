@@ -404,7 +404,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v1.5.1';
+const APP_VERSION = 'v1.6.0';
 const GS_URL = 'https://script.google.com/macros/s/AKfycbzFXSeCPRTlN25K18O6MmE_9-zoiiL3s-JBefltWM6L5dNTy0FtUF9cPPxF1ObfEyRT1Q/exec';
 
 // ===== SOUNDS =====
@@ -1106,12 +1106,12 @@ function renderList(){
     const rows=skts.map((e,ri)=>{
       const d=dl(e.t);
       return`<div class="skt-row">
-        <div style="flex:1;min-width:0;"><div class="skt-date">${fmtD(e.t)}</div>${e.n?`<div class="skt-note">${e.n}</div>`:''}${(e.s||e.e)?`<div class="skt-note">${OTURUM&&OTURUM.rol==='yonetici'&&e.s?'📍 '+e.s:''}${e.e?(OTURUM&&OTURUM.rol==='yonetici'&&e.s?' · ':'')+'👤 '+e.e:''}</div>`:''}</div>
+        <div style="flex:1;min-width:0;"><div class="skt-date">${fmtD(e.t)}</div>${e.n?`<div class="skt-note">${e.n}</div>`:''}${e.m?`<div class="skt-note">🏢 Merkez kaydı${e.s?' ('+e.s+')':''} · yalnız yönetici değiştirir</div>`:(e.s||e.e)?`<div class="skt-note">${OTURUM&&OTURUM.rol==='yonetici'&&e.s?'📍 '+e.s:''}${e.e?(OTURUM&&OTURUM.rol==='yonetici'&&e.s?' · ':'')+'👤 '+e.e:''}</div>`:''}</div>
         ${sbadge(d)}
-        <div class="skt-btns">
+        ${e.m?'':`<div class="skt-btns">
           <button class="ibtn" onclick="openEdit('${p.b}',${ri})">✏️</button>
           <button class="ibtn" onclick="delSKT('${p.b}',${ri})">🗑️</button>
-        </div>
+        </div>`}
       </div>`;
     }).join('');
     return`<div class="pc ${bc}">

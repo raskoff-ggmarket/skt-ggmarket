@@ -1106,7 +1106,7 @@ function renderList(){
     const rows=skts.map((e,ri)=>{
       const d=dl(e.t);
       return`<div class="skt-row">
-        <div style="flex:1;min-width:0;"><div class="skt-date">${fmtD(e.t)}</div>${e.n?`<div class="skt-note">${e.n}</div>`:''}${(e.s||e.e)?`<div class="skt-note">${e.s?'📍 '+e.s:''}${e.e?(e.s?' · ':'')+'👤 '+e.e:''}</div>`:''}</div>
+        <div style="flex:1;min-width:0;"><div class="skt-date">${fmtD(e.t)}</div>${e.n?`<div class="skt-note">${e.n}</div>`:''}${(e.s||e.e)?`<div class="skt-note">${e.s?'📍 Lokasyon: '+e.s:''}${e.e?(e.s?' · ':'')+'👤 '+e.e:''}</div>`:''}</div>
         ${sbadge(d)}
         ${e.m?'':`<div class="skt-btns">
           <button class="ibtn" onclick="openEdit('${p.b}',${ri})">✏️</button>

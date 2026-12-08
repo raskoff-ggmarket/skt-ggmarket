@@ -77,6 +77,8 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 .c-d5{background:var(--yellow-bg);color:var(--yellow);}.c-d5.on{border-color:var(--yellow);}
 .c-ok{background:var(--green-bg);color:var(--green);}.c-ok.on{border-color:var(--green);}
 .c-rem{background:#F3F4F6;color:#6B7280;}.c-rem.on{border-color:#6B7280;}
+.c-lok{background:#EEF2FF;color:#3730A3;}.c-lok.on{border-color:#3730A3;}
+.chips.lok{margin-top:-6px;}
 .pc{background:var(--surface);border-radius:var(--radius);margin-bottom:10px;box-shadow:var(--shadow);overflow:hidden;}
 .pc-head{display:flex;align-items:center;justify-content:space-between;padding:13px 14px 10px;}
 .pc-name{font-weight:700;font-size:15px;}
@@ -265,7 +267,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 <!-- LIST -->
 <div class="page" id="page-list">
   <div class="search-wrap"><span class="si">🔍</span><input type="text" id="search-input" placeholder="Ürün adı veya barkod..." oninput="renderList()"></div>
-  <div class="chips">
+  <div class="chips" id="tarih-chips">
     <div class="chip c-all on" onclick="setFilter('all')" id="f-all">Tümü</div>
     <div class="chip c-exp" onclick="setFilter('exp')" id="f-exp">⛔ Geçmiş</div>
     <div class="chip c-d3" onclick="setFilter('d3')" id="f-d3">🟠 3 Gün</div>
@@ -273,6 +275,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
     <div class="chip c-ok" onclick="setFilter('ok')" id="f-ok">🟢 Güvenli</div>
     <div class="chip c-rem" onclick="setFilter('rem')" id="f-rem">📦 Listede Yok</div>
   </div>
+  <div class="chips lok" id="lok-chips"></div>
   <div id="list-container"></div>
 </div>
 
@@ -404,7 +407,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v1.6.0';
+const APP_VERSION = 'v1.6.1';
 const GS_URL = 'https://script.google.com/macros/s/AKfycbzFXSeCPRTlN25K18O6MmE_9-zoiiL3s-JBefltWM6L5dNTy0FtUF9cPPxF1ObfEyRT1Q/exec';
 
 // ===== SOUNDS =====
@@ -1072,7 +1075,23 @@ function fmtD(s){return new Date(s).toLocaleDateString('tr-TR',{day:'2-digit',mo
 function getSKTs(b){return (DB.skts||{})[b]||[];}
 
 // ===== LIST =====
-function setFilter(f){filter=f;document.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));document.getElementById('f-'+f).classList.add('on');renderList();}
+// 8 Ara 2026 (kullanıcı: "Liste sayfasında filtre eklesek"): ortak havuzda lokasyon (şube) filtresi; seçim telefonda hatırlanır
+let lokFiltre = localStorage.getItem('skt-lok') || '';
+function lokUyar(e){ return !lokFiltre || (e.s||'') === lokFiltre; }
+function setLok(l){ lokFiltre=l; localStorage.setItem('skt-lok', l); renderList(); }
+function lokCiz(es){
+  const el=document.getElementById('lok-chips'); if(!el) return;
+  const say={}; es.forEach(e=>{ if(e.s) say[e.s]=(say[e.s]||0)+1; });
+  const ad=Object.keys(say).sort((a,b)=>a.localeCompare(b,'tr'));
+  if(lokFiltre && !say[lokFiltre]) { lokFiltre=''; localStorage.setItem('skt-lok',''); }
+  if(ad.length<2 && !lokFiltre){ el.innerHTML=''; el.style.display='none'; return; }
+  el.style.display='';
+  const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  el.innerHTML=`<div class="chip c-lok${lokFiltre?'':' on'}" data-l="">📍 Tüm lokasyonlar</div>`+
+    ad.map(a=>`<div class="chip c-lok${a===lokFiltre?' on':''}" data-l="${esc(a)}">${esc(a)} (${say[a]})</div>`).join('');
+  el.querySelectorAll('.chip').forEach(c=>c.onclick=()=>setLok(c.dataset.l));
+}
+function setFilter(f){filter=f;document.querySelectorAll('#tarih-chips .chip').forEach(c=>c.classList.remove('on'));document.getElementById('f-'+f).classList.add('on');renderList();}
 function passes(e){const d=dl(e.t);if(filter==='all')return true;if(filter==='exp')return d<0;if(filter==='d3')return d>=0&&d<=3;if(filter==='d5')return d>0&&d<=5;if(filter==='ok')return d>5;return false;}
 
 function renderList(){
@@ -1082,16 +1101,16 @@ function renderList(){
     : sktProducts().map(p=>({...p,rem:isRemoved(p)}));
   updateChips(sktProducts());
   let items=all.filter(p=>{
-    const skts=getSKTs(p.b);
+    const skts=getSKTs(p.b).filter(lokUyar);
     if(filter==='rem')return p.rem;
     if(!skts.length)return false;
     if(q&&!p.a.toLowerCase().includes(q)&&!String(p.b).includes(q))return false;
     if(filter==='all')return true;
     return skts.some(e=>passes(e));
   });
-  if(filter!=='rem')items=items.filter(p=>getSKTs(p.b).length>0);
+  if(filter!=='rem')items=items.filter(p=>getSKTs(p.b).filter(lokUyar).length>0);
   items.sort((a,b)=>{
-    const as=getSKTs(a.b),bs=getSKTs(b.b);
+    const as=getSKTs(a.b).filter(lokUyar),bs=getSKTs(b.b).filter(lokUyar);
     const ad=as.length?Math.min(...as.map(e=>dl(e.t))):9999;
     const bd=bs.length?Math.min(...bs.map(e=>dl(e.t))):9999;
     return ad-bd;
@@ -1099,11 +1118,13 @@ function renderList(){
   const c=document.getElementById('list-container');
   if(!items.length){c.innerHTML=`<div class="empty"><div class="ei">📦</div><p>Kayıt yok</p></div>`;return;}
   c.innerHTML=items.map(p=>{
-    let skts=getSKTs(p.b);
+    const tum=getSKTs(p.b);
+    let skts=tum.filter(lokUyar);
     if(filter!=='all'&&filter!=='rem') skts=skts.filter(e=>passes(e));
     const mn=skts.length?Math.min(...skts.map(e=>dl(e.t))):999;
     const bc=skts.length?bdrClass(mn):'';
-    const rows=skts.map((e,ri)=>{
+    const rows=skts.map(e=>{
+      const ri=tum.indexOf(e);                           // düzenle/sil asıl sıradaki kaydı bulsun (süzülmüş sıra değil)
       const d=dl(e.t);
       return`<div class="skt-row">
         <div style="flex:1;min-width:0;"><div class="skt-date">${fmtD(e.t)}</div>${e.n?`<div class="skt-note">${e.n}</div>`:''}${(e.s||e.e)?`<div class="skt-note">${e.s?'📍 Lokasyon: '+e.s:''}${e.e?(e.s?' · ':'')+'👤 '+e.e:''}</div>`:''}</div>
@@ -1125,7 +1146,8 @@ function renderList(){
 }
 
 function updateChips(all){
-  const es=all.flatMap(p=>getSKTs(p.b));
+  const hepsi=all.flatMap(p=>getSKTs(p.b)); lokCiz(hepsi);
+  const es=hepsi.filter(lokUyar);
   const cn=fn=>es.filter(fn).length;
   const set=(id,lb,n)=>{const el=document.getElementById('f-'+id);if(el)el.textContent=n?`${lb} (${n})`:lb;};
   set('all','Tümü',es.length);

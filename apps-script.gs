@@ -354,6 +354,7 @@ function raporMetni(sube) {
   if (uyari.length) { m += '\n🟡 Uyarı (4-5 gün):\n'; uyari.forEach(x => m += sat(x) + ' — ' + x.d + ' gün kaldı\n'); }
   const top = acil.length + krit.length + uyari.length;
   m += top ? '\n📦 Toplam ' + top + ' kayıt' : '\n✅ 5 gün içinde SKT dolacak ürün yok.';
+  m += '\n' + '\u2800'.repeat(60);   // görünmez satır: Telegram balonu tam genişlikte açılsın
   return m;
 }
 function raporGonder(sube) {

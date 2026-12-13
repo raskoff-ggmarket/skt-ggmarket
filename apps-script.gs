@@ -346,11 +346,12 @@ function ozet(u) {
 function raporMetni(sube) {
   const { acil, krit, uyari } = yaklasanlar(s => true);
   const tarih = Utilities.formatDate(new Date(), tz(), 'dd.MM.yyyy');
-  const sat = x => '• ' + html(x.b) + ' - ' + html(x.ad) + (x.s ? ' [' + html(x.s) + ']' : '');
-  let m = '📊 <b>GÜNLÜK SKT RAPORU (' + tarih + ')</b>' + (sube ? ' · ' + html(sube) : '') + '\n';
-  if (acil.length) { m += '\n🚨 <b>ACİL DURUM (SKT GEÇMİŞ):</b>\n'; acil.forEach(x => m += sat(x) + ' — ' + Math.abs(x.d) + ' gün geçti\n'); }
-  if (krit.length) { m += '\n🔴 <b>KRİTİK DURUM (0-3 GÜN):</b>\n'; krit.forEach(x => m += sat(x) + ' — ' + (x.d === 0 ? 'Bugün son gün!' : x.d + ' gün kaldı') + '\n'); }
-  if (uyari.length) { m += '\n🟡 <b>UYARI (4-5 GÜN):</b>\n'; uyari.forEach(x => m += sat(x) + ' — ' + x.d + ' gün kaldı\n'); }
+  const kucuk = t => String(t || '').toLocaleLowerCase('tr').replace(/(?<=^|[\s(\/-])\S/g, h => h.toLocaleUpperCase('tr'));
+  const sat = x => '• ' + html(x.b) + ' - ' + html(kucuk(x.ad)) + (x.s ? ' [' + html(kucuk(x.s)) + ']' : '');
+  let m = '📊 <b>Günlük SKT raporu (' + tarih + ')</b>' + (sube ? ' · ' + html(kucuk(sube)) : '') + '\n';
+  if (acil.length) { m += '\n🚨 <b>Acil durum (SKT geçmiş):</b>\n'; acil.forEach(x => m += sat(x) + ' — ' + Math.abs(x.d) + ' gün geçti\n'); }
+  if (krit.length) { m += '\n🔴 <b>Kritik durum (0-3 gün):</b>\n'; krit.forEach(x => m += sat(x) + ' — ' + (x.d === 0 ? 'Bugün son gün!' : x.d + ' gün kaldı') + '\n'); }
+  if (uyari.length) { m += '\n🟡 <b>Uyarı (4-5 gün):</b>\n'; uyari.forEach(x => m += sat(x) + ' — ' + x.d + ' gün kaldı\n'); }
   const top = acil.length + krit.length + uyari.length;
   m += top ? '\n📦 <b>Toplam ' + top + ' kayıt</b>' : '\n✅ <b>5 gün içinde SKT dolacak ürün yok.</b>';
   return m;

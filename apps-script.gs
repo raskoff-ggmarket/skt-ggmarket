@@ -368,10 +368,10 @@ function raporMetni(sube) {
     });
     return '\n' + baslik + '\n<pre>' + html(t.trimEnd()) + '</pre>\n';
   };
-  let m = '📊 <b>Günlük SKT raporu</b> · ' + tarih + (sube ? ' · ' + html(kucuk(sube)) : '') + '\n';
-  m += tablo('🚨 <b>SKT geçmiş</b>', acil, 'Geçen', x => Math.abs(x.d) + 'g');
-  m += tablo('🔴 <b>Kritik (0-3 gün)</b>', krit, 'Kalan', x => x.d === 0 ? 'bugün' : x.d + 'g');
-  m += tablo('🟡 <b>Uyarı (4-5 gün)</b>', uyari, 'Kalan', x => x.d + 'g');
+  let m = '📊 Günlük SKT raporu · ' + tarih + (sube ? ' · ' + html(kucuk(sube)) : '') + '\n';
+  m += tablo('🚨 SKT geçmiş', acil, 'Geçen', x => Math.abs(x.d) + 'g');
+  m += tablo('🔴 Kritik (0-3 gün)', krit, 'Kalan', x => x.d === 0 ? 'bugün' : x.d + 'g');
+  m += tablo('🟡 Uyarı (4-5 gün)', uyari, 'Kalan', x => x.d + 'g');
   const top = acil.length + krit.length + uyari.length;
   m += top ? '\n📦 Toplam ' + top + ' kayıt' : '\n✅ 5 gün içinde SKT dolacak ürün yok.';
   return m;

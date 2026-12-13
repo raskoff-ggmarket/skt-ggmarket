@@ -28,6 +28,21 @@ body{font-family:'Outfit',sans-serif;background:var(--bg);color:var(--text);min-
 .hdr-inner{display:flex;align-items:center;justify-content:space-between;}
 .hdr h1{font-size:20px;font-weight:800;}
 .hdr-sub{font-size:11px;color:rgba(255,255,255,0.65);margin-top:2px;}
+/* 13 Ara 2026 (kullanıcı: "Sandviç menü yapsana"): sekme çubuğu yerine ☰ menü */
+.tabs{display:none!important;}
+.menu-btn{position:relative;width:40px;height:40px;border:none;border-radius:10px;background:rgba(255,255,255,0.15);color:#fff;font-size:22px;cursor:pointer;margin-right:10px;flex:none;display:grid;place-items:center;}
+.menu-btn .nokta{position:absolute;top:5px;right:5px;width:10px;height:10px;border-radius:50%;background:#FF5252;border:2px solid var(--primary);}
+.menu-ort{position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:300;opacity:0;pointer-events:none;transition:opacity .2s;}
+.menu-ort.acik{opacity:1;pointer-events:auto;}
+.menu-cek{position:fixed;top:0;bottom:0;left:0;width:78%;max-width:300px;background:var(--surface);z-index:301;transform:translateX(-102%);transition:transform .22s ease;display:flex;flex-direction:column;box-shadow:4px 0 24px rgba(0,0,0,.2);}
+.menu-cek.acik{transform:none;}
+.menu-bas{background:var(--primary);color:#fff;padding:22px 18px 16px;}
+.menu-bas b{font-size:19px;display:block;} .menu-bas small{opacity:.75;font-size:13px;}
+.menu-oge{display:flex;align-items:center;gap:14px;padding:15px 20px;font-size:16px;font-weight:600;color:var(--text);cursor:pointer;border-left:4px solid transparent;}
+.menu-oge span.i{font-size:20px;width:26px;text-align:center;}
+.menu-oge.aktif{background:var(--green-bg);color:var(--primary);border-left-color:var(--primary);}
+.menu-oge .mesaj-rozet{margin-left:auto;}
+.menu-alt{margin-top:auto;border-top:1px solid var(--border);}
 .badge{background:var(--red);color:#fff;border-radius:20px;padding:3px 8px;font-size:11px;font-weight:700;}
 .tabs{background:var(--surface);display:flex;border-bottom:2px solid var(--border);position:sticky;top:58px;z-index:99;}
 .tab{flex:1;padding:12px 4px;text-align:center;font-size:11px;font-weight:700;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap;}
@@ -176,7 +191,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 
 <div class="hdr">
   <div class="hdr-inner">
-    <div><h1>🏪 SKT Takip <span id="app-ver" style="font-size:10px;font-weight:400;opacity:0.55;vertical-align:middle;"></span></h1><div class="hdr-sub" id="hdr-sub">Yükleniyor...</div></div>
+    <div style="display:flex;align-items:center;"><button class="menu-btn" onclick="menuAc(true)" aria-label="Menü">☰<span class="nokta hidden" id="menu-nokta"></span></button><div><h1>🏪 SKT Takip <span id="app-ver" style="font-size:10px;font-weight:400;opacity:0.55;vertical-align:middle;"></span></h1><div class="hdr-sub" id="hdr-sub">Yükleniyor...</div></div></div>
     <div style="display:flex;align-items:center;gap:8px;">
       <div id="user-badge" style="background:rgba(255,255,255,0.2);border-radius:20px;padding:3px 10px;font-size:11px;font-weight:700;"></div>
   
@@ -184,6 +199,17 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
     <div id="alert-badge" class="badge hidden">!</div>
   </div>
 </div>
+
+<div class="menu-ort" id="menu-ort" onclick="menuAc(false)"></div>
+<nav class="menu-cek" id="menu-cek">
+  <div class="menu-bas"><b>🏪 SKT Takip</b><small id="menu-kim"></small></div>
+  <div class="menu-oge aktif" data-t="scanner" onclick="menuGit('scanner')"><span class="i">📷</span>Tara</div>
+  <div class="menu-oge" data-t="list" onclick="menuGit('list')"><span class="i">📋</span>Liste</div>
+  <div class="menu-oge" data-t="inventory" onclick="menuGit('inventory')"><span class="i">📦</span>Envanter</div>
+  <div class="menu-oge" data-t="mesajlar" onclick="menuGit('mesajlar')"><span class="i">💬</span>Mesajlar <span id="menu-rozet" class="mesaj-rozet hidden"></span></div>
+  <div class="menu-oge" data-t="settings" onclick="menuGit('settings')"><span class="i">⚙️</span>Ayarlar</div>
+  <div class="menu-alt"><div class="menu-oge" onclick="menuAc(false);cikisYap()"><span class="i">🚪</span>Çıkış yap</div></div>
+</nav>
 
 <div class="tabs">
   <div class="tab active" onclick="goTab('scanner')">📷 Tara</div>
@@ -450,7 +476,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v1.8.0';
+const APP_VERSION = 'v1.9.0';
 const GS_URL = 'https://script.google.com/macros/s/AKfycbzFXSeCPRTlN25K18O6MmE_9-zoiiL3s-JBefltWM6L5dNTy0FtUF9cPPxF1ObfEyRT1Q/exec';
 
 // ===== SOUNDS =====
@@ -829,7 +855,14 @@ function goTab(t){
   if(t==='list')renderList();
   if(t==='inventory')renderInventory();
   mesajSekmesi(t==='mesajlar');
+  document.querySelectorAll('.menu-oge[data-t]').forEach(x=>x.classList.toggle('aktif', x.dataset.t===t));
+  window.scrollTo(0,0);
 }
+function menuAc(a){
+  document.getElementById('menu-ort').classList.toggle('acik',a); document.getElementById('menu-cek').classList.toggle('acik',a);
+  if(a){ const k=document.getElementById('menu-kim'); if(k&&OTURUM) k.textContent=(OTURUM.sube||'')+(OTURUM.rol==='yonetici'?' · yönetici':''); }
+}
+function menuGit(t){ menuAc(false); goTab(t); }
 
 // ===== SCANNER =====
 // v1.3.0 (7 Ara 2026): telefonun kendi barkod okuyucusu yoksa (Android uygulaması/WebView, iPhone, bazı tarayıcılar)
@@ -1636,7 +1669,8 @@ function msGoruldu(){
   try{ if(ANDROID && SKTAndroid.mesajGoruldu) SKTAndroid.mesajGoruldu(String(MS_SON)); }catch(e){}
   rozet(0);
 }
-function rozet(n){ const r=document.getElementById('mesaj-rozet'); if(!r) return; r.textContent=n>9?'9+':n; r.classList.toggle('hidden', !n); }
+function rozet(n){ ['mesaj-rozet','menu-rozet'].forEach(id=>{ const r=document.getElementById(id); if(!r) return; r.textContent=n>9?'9+':n; r.classList.toggle('hidden', !n); });
+  const k=document.getElementById('menu-nokta'); if(k) k.classList.toggle('hidden', !n); }
 async function mesajlarYukle(){
   if(!OTURUM) return;
   try{

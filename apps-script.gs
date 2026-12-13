@@ -389,7 +389,7 @@ function raporGonder(sube) {
   return d.ok ? { ok: true } : { ok: false, error: d.description || 'Telegram gönderilemedi' };
 }
 // Zamanlayıcı her sabah 09:00'da bunu çalıştırır (kurulum fonksiyonu kurar)
-function gunlukRapor() { raporGonder(''); }
+function gunlukRapor() { console.log(JSON.stringify(raporGonder(''))); }   // sonuç Yürütme günlüğünde görünür
 
 // ---------------------------------------------------------------- kurulum (editörden BİR KEZ çalıştır)
 function kurulum() {

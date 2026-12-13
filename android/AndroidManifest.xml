@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SKT Takip Android (v1.2.0, 7 Ara 2026): GitHub Pages'teki uygulamayı açar + her sabah 09:00 şube bildirimi -->
+<!-- SKT Takip Android (v1.2.0, 7 Ara 2026): GitHub Pages'teki uygulamayı açar + her sabah 09:00 şube bildirimi; 1.5 (13 Ara): mesaj bildirimi -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.ggmarket.skt">
     <uses-permission android:name="android.permission.INTERNET" />
@@ -20,6 +20,7 @@
             </intent-filter>
         </activity>
         <receiver android:name=".Sabah" android:exported="false" />
+        <receiver android:name=".Mesaj" android:exported="false" />
         <!-- Yeniden başlatma ve güncelleme alarmları siler: yeniden kur -->
         <receiver android:name=".Sabah$Yeniden" android:exported="true">
             <intent-filter>

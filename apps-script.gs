@@ -20,6 +20,7 @@ const SAYFA_SKT = 'SKT_DATA';
 const SAYFA_URUN = 'Ürün Listesi';
 const SAYFA_CAPRAZ = 'Çapraz Barkodlar';
 const SAYFA_KULLANICI = 'Kullanıcılar';
+const SAYFA_MESAJ = 'Mesajlar';      // 13 Ara 2026: uygulama içi mesajlaşma (Telegram yerine)
 const OTURUM_GUN = 30;            // giriş 30 gün geçerli
 const URUN_ONBELLEK_SN = 21600;   // 6 saat (CacheService üst sınırı)
 
@@ -137,6 +138,9 @@ function doGet(e) {
       case 'addcross': return json(kilitli(() => caprazEkle(q)));
       case 'ozet': return json(ozet(u));
       case 'report': return json(raporGonder(u.rol === 'yonetici' ? '' : u.sube));
+      case 'mesajlar': return json(mesajlar(q.son));
+      case 'mesajyaz': return json(kilitli(() => mesajYaz(u, q.m)));
+      case 'mesajsil': return json(kilitli(() => mesajSil(u, q.id)));
     }
     return json({ ok: false, error: 'Bilinmeyen işlem: ' + a });
   } catch (err) {
@@ -408,4 +412,59 @@ function kurulum() {
   ScriptApp.newTrigger('gunlukRapor').timeBased().everyDays(1).atHour(9).inTimezone('Europe/Istanbul').create();
   CacheService.getScriptCache().removeAll(['kullanicilar', 'urun_surum']);
   Logger.log('Kurulum tamam. "Kullanıcılar" sayfasına çalışanları ekle; TELEGRAM_TOKEN ve TELEGRAM_CHAT özelliklerini gir.');
+}
+
+// ---------------------------------------------------------------- mesajlar
+// 13 Ara 2026 (kullanıcı: "Telegram olmuyor, Raskoff Mesajlar gibi yapsak, kullanıcıların mesaj yazabildiği bir yer"):
+// tüm şubeler tek sohbette. "Mesajlar" sayfası sütunları: ID · Zaman · Şube · Ad · Rol · Mesaj. Sayfa yoksa açılır.
+const MESAJ_SON = 150;          // ilk açılışta gönderilen son mesaj sayısı
+function mesajSayfasi() {
+  const t = tablo();
+  let s = t.getSheetByName(SAYFA_MESAJ);
+  if (!s) {
+    s = t.insertSheet(SAYFA_MESAJ);
+    s.appendRow(['ID', 'Zaman', 'Şube', 'Ad', 'Rol', 'Mesaj']);
+    s.setFrozenRows(1);
+    s.setColumnWidth(6, 420);
+  }
+  return s;
+}
+function mesajSatirlari() {
+  const s = mesajSayfasi(), n = s.getLastRow();
+  if (n < 2) return [];
+  return s.getRange(2, 1, n - 1, 6).getValues().filter(r => r[0] !== '' && r[5] !== '').map(r => ({
+    id: Number(r[0]), z: r[1] instanceof Date ? r[1].toISOString() : String(r[1]),
+    sube: String(r[2]), ad: String(r[3]), rol: String(r[4]), m: String(r[5]),
+  }));
+}
+function mesajlar(son) {
+  const hepsi = mesajSatirlari(), s = Number(son) || 0;
+  const liste = s ? hepsi.filter(x => x.id > s) : hepsi.slice(-MESAJ_SON);
+  return { ok: true, mesajlar: liste, son: hepsi.length ? hepsi[hepsi.length - 1].id : 0 };
+}
+function mesajYaz(u, m) {
+  m = String(m || '').replace(/\r/g, '').trim();
+  if (!m) return { ok: false, error: 'Mesaj boş' };
+  if (m.length > 1000) return { ok: false, error: 'Mesaj çok uzun (en çok 1000 karakter)' };
+  if (/^[=+\-@]/.test(m)) m = "'" + m;          // tabloda formül gibi çalışmasın
+  const s = mesajSayfasi(), hepsi = mesajSatirlari(), pr = PropertiesService.getScriptProperties();
+  // sayaç ayrı tutulur: son mesaj silinse de aynı ID yeniden verilmez (telefonlar "son görülen ID"ye göre sorar)
+  const id = Math.max(Number(pr.getProperty('MESAJ_ID')) || 0, hepsi.length ? hepsi[hepsi.length - 1].id : 0) + 1;
+  pr.setProperty('MESAJ_ID', String(id));
+  const z = new Date();
+  s.appendRow([id, z, u.sube, u.ad, u.rol, m]);
+  return { ok: true, mesaj: { id: id, z: z.toISOString(), sube: u.sube, ad: u.ad, rol: u.rol, m: m.replace(/^'/, '') } };
+}
+function mesajSil(u, id) {
+  id = Number(id);
+  const s = mesajSayfasi(), n = s.getLastRow();
+  if (!id || n < 2) return { ok: false, error: 'Mesaj bulunamadı' };
+  const v = s.getRange(2, 1, n - 1, 3).getValues();
+  for (let i = 0; i < v.length; i++) {
+    if (Number(v[i][0]) !== id) continue;
+    if (u.rol !== 'yonetici' && String(v[i][2]) !== u.sube) return { ok: false, error: 'Yalnız kendi mesajını silebilirsin' };
+    s.deleteRow(i + 2);
+    return { ok: true };
+  }
+  return { ok: false, error: 'Mesaj bulunamadı' };
 }

@@ -32,6 +32,27 @@ body{font-family:'Outfit',sans-serif;background:var(--bg);color:var(--text);min-
 .tabs{background:var(--surface);display:flex;border-bottom:2px solid var(--border);position:sticky;top:58px;z-index:99;}
 .tab{flex:1;padding:12px 4px;text-align:center;font-size:11px;font-weight:700;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap;}
 .tab.active{color:var(--primary);border-bottom-color:var(--primary);}
+/* 13 Ara 2026: Mesajlar sekmesi (Telegram yerine uygulama içi rapor + sohbet) */
+.mesaj-rozet{display:inline-block;min-width:16px;padding:0 4px;border-radius:9px;background:var(--red);color:#fff;font-size:10px;line-height:16px;margin-left:2px;}
+.rp-tablo{width:100%;border-collapse:collapse;font-size:14px;}
+.rp-tablo th{text-align:left;font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:0 6px 6px;border-bottom:1px solid var(--border);}
+.rp-tablo td{padding:9px 6px;border-bottom:1px solid var(--border);vertical-align:top;}
+.rp-tablo tr:last-child td{border-bottom:none;}
+.rp-tablo .ad{font-weight:600;line-height:1.3;}
+.rp-tablo .alt{font-size:12px;color:var(--muted);margin-top:2px;}
+.rp-gun{display:inline-block;white-space:nowrap;border-radius:8px;padding:3px 8px;font-size:12px;font-weight:700;}
+.rp-gecti{background:var(--red-bg);color:var(--red);} .rp-kritik{background:var(--orange-bg);color:var(--orange);} .rp-uyari{background:var(--yellow-bg);color:var(--yellow);}
+.ms-liste{display:flex;flex-direction:column;gap:8px;}
+.ms{max-width:86%;align-self:flex-start;background:var(--surface);border-radius:14px 14px 14px 4px;padding:8px 12px;box-shadow:var(--shadow);}
+.ms.ben{align-self:flex-end;background:#DCF2E3;border-radius:14px 14px 4px 14px;}
+.ms .kim{font-size:12px;font-weight:700;color:var(--primary);margin-bottom:2px;display:flex;gap:8px;justify-content:space-between;}
+.ms .kim small{font-weight:400;color:var(--muted);}
+.ms .m{font-size:15px;line-height:1.35;white-space:pre-wrap;word-break:break-word;}
+.ms-gun{align-self:center;font-size:11px;color:var(--muted);background:var(--surface);border-radius:10px;padding:2px 10px;margin:4px 0;}
+.ms-yaz{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--border);padding:8px 10px;display:none;gap:8px;z-index:98;}
+.ms-yaz.acik{display:flex;}
+.ms-yaz textarea{flex:1;resize:none;border:1px solid var(--border);border-radius:20px;padding:10px 14px;font-family:'Outfit',sans-serif;font-size:15px;max-height:120px;}
+.ms-yaz button{width:46px;height:46px;border-radius:50%;border:none;background:var(--primary);color:#fff;font-size:20px;flex:none;cursor:pointer;}
 .page{display:none;padding:14px 14px 90px;}
 .page.active{display:block;}
 .card{background:var(--surface);border-radius:var(--radius);padding:16px;margin-bottom:12px;box-shadow:var(--shadow);}
@@ -163,6 +184,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
   <div class="tab active" onclick="goTab('scanner')">📷 Tara</div>
   <div class="tab" onclick="goTab('list')">📋 Liste</div>
   <div class="tab" onclick="goTab('inventory')">📦 Envanter</div>
+  <div class="tab" onclick="goTab('mesajlar')">💬 Mesaj <span id="mesaj-rozet" class="mesaj-rozet hidden"></span></div>
   <div class="tab" onclick="goTab('settings')">⚙️ Ayarlar</div>
 </div>
 
@@ -290,6 +312,25 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
   <div id="inv-container"></div>
 </div>
 
+<!-- MESAJLAR (13 Ara 2026) -->
+<div class="page" id="page-mesajlar">
+  <div class="card" id="ms-guncelle" style="display:none;background:var(--yellow-bg);">
+    <div style="font-size:14px;margin-bottom:10px;">🔔 Yeni mesaj gelince telefona bildirim düşmesi için uygulamanın yeni sürümünü (1.5) kur.</div>
+    <a class="btn btn-primary" style="text-decoration:none;margin:0;" href="https://github.com/raskoff-ggmarket/skt-ggmarket/raw/main/skt-takip.apk">📥 Uygulamayı güncelle</a>
+  </div>
+  <div class="card">
+    <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;">📊 Günlük SKT raporu <span id="rp-tarih" style="text-transform:none;letter-spacing:0;font-weight:400;"></span></div>
+    <div id="rp-icerik" style="font-size:14px;color:var(--muted);">Yükleniyor...</div>
+  </div>
+  <div class="card-title" style="margin:16px 4px 8px;">💬 Mesajlar</div>
+  <div id="ms-liste" class="ms-liste"><div style="color:var(--muted);font-size:14px;">Yükleniyor...</div></div>
+  <div style="height:70px;"></div>
+</div>
+<div class="ms-yaz" id="ms-yaz">
+  <textarea id="ms-metin" rows="1" maxlength="1000" placeholder="Mesaj yaz..." oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea>
+  <button onclick="mesajGonder()" aria-label="Gönder">➤</button>
+</div>
+
 <!-- SETTINGS -->
 <div class="page" id="page-settings">
   <div class="card">
@@ -317,7 +358,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 
   <div class="card" id="android-bildirim" style="display:none;">
     <div class="card-title">🔔 Bildirim</div>
-    <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">Her sabah 09:00'da şubende SKT'si 5 gün içinde dolan ürünler varsa telefona bildirim gelir. Uygulama kapalıyken de çalışır.</p>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">Her sabah 09:00'da şubende SKT'si 5 gün içinde dolan ürünler varsa telefona bildirim gelir. Başka şubeden mesaj gelince de bildirim düşer (15 dakikada bir kontrol). Uygulama kapalıyken de çalışır.</p>
     <button class="btn btn-secondary" onclick="SKTAndroid.dene()">🔔 Şimdi dene</button>
   </div>
 
@@ -407,7 +448,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v1.6.1';
+const APP_VERSION = 'v1.7.0';
 const GS_URL = 'https://script.google.com/macros/s/AKfycbzFXSeCPRTlN25K18O6MmE_9-zoiiL3s-JBefltWM6L5dNTy0FtUF9cPPxF1ObfEyRT1Q/exec';
 
 // ===== SOUNDS =====
@@ -604,6 +645,7 @@ async function init(){
   oturumYaz();
   androidOturum();
   if(ANDROID){ const k=document.getElementById('android-bildirim'); if(k) k.style.display=''; }
+  if(location.hash==='#mesajlar') goTab('mesajlar'); else { mesajSekmesi(false); mesajlarYukle(); }   // mesaj rozeti
   const ciz = ()=>{ refreshHeader(); refreshListStatus(); renderList(); renderInventory(); };
   // Hız: telefonda önceki veri varsa beklemeden aç; Google Sheets'ten güncel hâli arkada gelir ve ekran yenilenir
   const onbellek = DB.products && DB.products.length > 0;
@@ -779,11 +821,12 @@ async function fetchProducts(){
 function goTab(t){
   document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
   document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));
-  ['scanner','list','inventory','settings'].forEach((n,i)=>{
+  ['scanner','list','inventory','mesajlar','settings'].forEach((n,i)=>{
     if(n===t){document.querySelectorAll('.tab')[i].classList.add('active');document.getElementById('page-'+n).classList.add('active');}
   });
   if(t==='list')renderList();
   if(t==='inventory')renderInventory();
+  mesajSekmesi(t==='mesajlar');
 }
 
 // ===== SCANNER =====
@@ -1544,6 +1587,93 @@ async function silentCheck(){
     else if(d===5&&!DB.notifLog[base+'_d5']){DB.notifLog[base+'_d5']=true;changed=true;notify('🟡 SKT',`${p.a} — 5 gün kaldı`);}
   }));
   if(changed)gsSave();
+}
+
+// ===== MESAJLAR (13 Ara 2026) =====
+// Kullanıcı: "Telegram olmuyor, Raskoff Mesajlar gibi yapsak, kullanıcıların mesaj yazabildiği bir yer".
+// Üstte günlük SKT raporu (action=ozet, tam ekran tablo), altında tüm şubelerin ortak sohbeti (action=mesajlar).
+const MS_KEY = 'skt_mesaj_goruldu';
+let MS = [], MS_SON = 0, MS_ACIK = false, MS_ZAMAN = null;
+const hEsc = t => String(t==null?'':t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function adDuzelt(t){   // BÜYÜK HARF ürün adlarını okunur yap (yabancı adlarda I → ı olmasın)
+  return String(t||'').trim().split(/\s+/).map(k=>{ const tr=/[çğıöşüÇĞİÖŞÜ]/.test(k); const l=tr?k.toLocaleLowerCase('tr'):k.replace(/İ/g,'i').toLowerCase();
+    return l ? (tr?l[0].toLocaleUpperCase('tr'):l[0].toUpperCase())+l.slice(1) : l; }).join(' ');
+}
+async function raporYukle(){
+  const el=document.getElementById('rp-icerik');
+  document.getElementById('rp-tarih').textContent=new Date().toLocaleDateString('tr-TR');
+  try{
+    const d=await (await fetchWithTimeout(gsU()+'action=ozet&t='+Date.now(), 30000)).json();
+    if(!d.ok){ el.textContent='Rapor alınamadı: '+(d.error||''); return; }
+    const k=d.kayitlar||[];
+    if(!k.length){ el.innerHTML='✅ 5 gün içinde SKT\'si dolan ürün yok.'; return; }
+    const g=x=> x.d<0 ? ['rp-gecti', (-x.d)+' gün geçti'] : x.d===0 ? ['rp-kritik','Bugün son'] : x.d<=3 ? ['rp-kritik', x.d+' gün'] : ['rp-uyari', x.d+' gün'];
+    el.innerHTML='<table class="rp-tablo"><thead><tr><th>Ürün</th><th style="text-align:right;">Kalan</th></tr></thead><tbody>'+
+      k.map(x=>{ const [c,t]=g(x); return '<tr><td><div class="ad">'+hEsc(adDuzelt(x.ad))+'</div><div class="alt">'+hEsc(x.b)+(x.s?' · '+hEsc(x.s):'')+'</div></td>'+
+        '<td style="text-align:right;"><span class="rp-gun '+c+'">'+t+'</span></td></tr>'; }).join('')+'</tbody></table>'+
+      '<div style="font-size:12px;color:var(--muted);margin-top:8px;">Toplam '+k.length+' ürün · 🔴 geçmiş · 🟠 0-3 gün · 🟡 4-5 gün</div>';
+  }catch(e){ el.textContent='Bağlantı hatası, sayfayı yenile.'; }
+}
+function msZaman(z){ const d=new Date(z); return isNaN(d)?'':d.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}); }
+function msGun(z){ const d=new Date(z); if(isNaN(d)) return ''; const b=new Date(); const fark=Math.round((new Date(b.toDateString())-new Date(d.toDateString()))/864e5);
+  return fark===0?'Bugün':fark===1?'Dün':d.toLocaleDateString('tr-TR',{day:'numeric',month:'long'}); }
+function mesajCiz(){
+  const el=document.getElementById('ms-liste');
+  if(!MS.length){ el.innerHTML='<div style="color:var(--muted);font-size:14px;text-align:center;padding:20px 0;">Henüz mesaj yok. İlk mesajı sen yaz.</div>'; return; }
+  let son='', h='';
+  const benim=OTURUM?OTURUM.sube:'';
+  MS.forEach(x=>{ const g=msGun(x.z); if(g!==son){ h+='<div class="ms-gun">'+g+'</div>'; son=g; }
+    const ben=x.sube===benim, sil=ben||(OTURUM&&OTURUM.rol==='yonetici');
+    h+='<div class="ms'+(ben?' ben':'')+'"'+(sil?' oncontextmenu="mesajSilSor('+x.id+');return false;"':'')+'><div class="kim"><span>'+hEsc(x.sube||x.ad)+(x.rol==='yonetici'?' ⭐':'')+'</span><small>'+msZaman(x.z)+'</small></div><div class="m">'+hEsc(x.m)+'</div></div>'; });
+  el.innerHTML=h;
+}
+function msGoruldu(){
+  if(!MS_SON) return;
+  localStorage.setItem(MS_KEY, String(MS_SON));
+  try{ if(ANDROID && SKTAndroid.mesajGoruldu) SKTAndroid.mesajGoruldu(String(MS_SON)); }catch(e){}
+  rozet(0);
+}
+function rozet(n){ const r=document.getElementById('mesaj-rozet'); if(!r) return; r.textContent=n>9?'9+':n; r.classList.toggle('hidden', !n); }
+async function mesajlarYukle(){
+  if(!OTURUM) return;
+  try{
+    const d=await (await fetchWithTimeout(gsU()+'action=mesajlar&son='+(MS.length?MS_SON:0)+'&t='+Date.now(), 30000)).json();
+    if(!d.ok) return;
+    const yeni=d.mesajlar||[];
+    if(!MS.length) MS=yeni; else yeni.forEach(x=>{ if(!MS.some(y=>y.id===x.id)) MS.push(x); });
+    MS_SON=Math.max(MS_SON, d.son||0, ...MS.map(x=>x.id));
+    if(MS_ACIK){ const altta=(window.innerHeight+window.scrollY)>=document.body.scrollHeight-120; mesajCiz(); if(yeni.length&&altta) window.scrollTo(0,document.body.scrollHeight); msGoruldu(); }
+    else { const gor=Number(localStorage.getItem(MS_KEY)||0), benim=OTURUM.sube; rozet(MS.filter(x=>x.id>gor&&x.sube!==benim).length); }
+  }catch(e){}
+}
+function mesajSekmesi(acik){
+  MS_ACIK=acik;
+  document.getElementById('ms-yaz').classList.toggle('acik', acik);
+  clearInterval(MS_ZAMAN);
+  MS_ZAMAN=setInterval(mesajlarYukle, acik?15000:60000);   // sekme açıkken 15 sn, değilse dakikada bir
+  if(acik){ try{ document.getElementById('ms-guncelle').style.display = (ANDROID && !SKTAndroid.mesajGoruldu) ? '' : 'none'; }catch(e){}
+    raporYukle(); mesajCiz(); mesajlarYukle().then(()=>{ mesajCiz(); window.scrollTo(0,document.body.scrollHeight); msGoruldu(); }); }
+}
+async function mesajGonder(){
+  const t=document.getElementById('ms-metin'), m=t.value.trim();
+  if(!m) return;
+  t.disabled=true;
+  try{
+    const d=await (await fetchWithTimeout(gsU()+'action=mesajyaz&m='+encodeURIComponent(m)+'&t='+Date.now(), 30000)).json();
+    if(!d.ok){ toast('❌ '+(d.error||'Gönderilemedi')); return; }
+    t.value=''; t.style.height='auto';
+    if(!MS.some(y=>y.id===d.mesaj.id)) MS.push(d.mesaj);
+    MS_SON=Math.max(MS_SON,d.mesaj.id); mesajCiz(); window.scrollTo(0,document.body.scrollHeight); msGoruldu();
+  }catch(e){ toast('❌ Bağlantı hatası'); }
+  finally{ t.disabled=false; t.focus(); }
+}
+async function mesajSilSor(id){
+  if(!confirm('Bu mesaj silinsin mi?')) return;
+  try{
+    const d=await (await fetchWithTimeout(gsU()+'action=mesajsil&id='+id+'&t='+Date.now(), 30000)).json();
+    if(!d.ok){ toast('❌ '+(d.error||'Silinemedi')); return; }
+    MS=MS.filter(x=>x.id!==id); mesajCiz();
+  }catch(e){ toast('❌ Bağlantı hatası'); }
 }
 
 // ===== UTILS =====

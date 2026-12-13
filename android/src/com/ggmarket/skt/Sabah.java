@@ -47,7 +47,7 @@ public class Sabah extends BroadcastReceiver {
     /** Yeniden başlatma / güncelleme sonrası alarmı geri kur. */
     public static class Yeniden extends BroadcastReceiver {
         @Override
-        public void onReceive(Context ctx, Intent i) { kur(ctx.getApplicationContext()); }
+        public void onReceive(Context ctx, Intent i) { kur(ctx.getApplicationContext()); Mesaj.kur(ctx.getApplicationContext()); }
     }
 
     private static PendingIntent pi(Context c, boolean tekrar) {
@@ -159,7 +159,7 @@ public class Sabah extends BroadcastReceiver {
         } catch (SecurityException e) { /* bildirim izni verilmemiş */ }
     }
 
-    private static JSONObject getir(String adres) throws Exception {
+    static JSONObject getir(String adres) throws Exception {
         HttpURLConnection h = (HttpURLConnection) new URL(adres).openConnection();
         h.setConnectTimeout(20000);
         h.setReadTimeout(40000);                 // Apps Script ilk istekte yavaş uyanabilir

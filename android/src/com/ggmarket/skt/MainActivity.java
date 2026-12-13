@@ -36,11 +36,14 @@ public class MainActivity extends Activity {
     static final String ADRES = "https://raskoff-ggmarket.github.io/skt-ggmarket/";
     static final String HOST = "raskoff-ggmarket.github.io";
     static final String LISTE = "liste";
+    static final String MESAJ = "mesaj";
     private static final int KAMERA = 2, BILDIRIM = 1, DOSYA = 3;
     private ValueCallback<Uri[]> dosyaCevap;     // Excel/CSV seçilirken sayfanın beklediği yanıt
     private boolean listeAc = false;             // bildirime basıldı: sayfa yüklenince Liste sekmesi
     private static final String LISTE_JS =
             "(function(){if(window.goTab){try{setFilter('all');}catch(e){}goTab('list');window.scrollTo(0,0);}})()";
+    private static final String MESAJ_JS = "(function(){if(window.goTab){goTab('mesajlar');}})()";
+    private boolean mesajAc = false;             // mesaj bildirimine basıldı: sayfa yüklenince Mesaj sekmesi
     private WebView w;
     private PermissionRequest bekleyen;          // kamera izni sorulurken sayfanın isteği
     private boolean cevrimdisiDenendi = false;
@@ -69,6 +72,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView v, String url) {
                 if (listeAc) { listeAc = false; v.evaluateJavascript(LISTE_JS, null); }
+                if (mesajAc) { mesajAc = false; v.evaluateJavascript(MESAJ_JS, null); }
             }
 
             @Override
@@ -118,11 +122,13 @@ public class MainActivity extends Activity {
         w.addJavascriptInterface(new Kopru(this), "SKTAndroid");
         setContentView(w);
         listeAc = getIntent().getBooleanExtra(LISTE, false);
+        mesajAc = getIntent().getBooleanExtra(MESAJ, false);
         if (b != null) w.restoreState(b);
         else w.loadUrl(ADRES);
 
         Sabah.kanal(this);
         Sabah.kur(this);
+        Mesaj.kur(this);
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, BILDIRIM);
@@ -135,6 +141,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(i);
         setIntent(i);
         if (i.getBooleanExtra(LISTE, false)) w.evaluateJavascript(LISTE_JS, null);
+        if (i.getBooleanExtra(MESAJ, false)) w.evaluateJavascript(MESAJ_JS, null);
     }
 
     @Override
@@ -185,6 +192,12 @@ public class MainActivity extends Activity {
             SharedPreferences.Editor e = Sabah.ayar(a).edit();
             e.putString("url", url).putString("k", k == null ? "" : k).putString("sube", sube == null ? "" : sube);
             e.apply();
+        }
+
+        /** Sayfa mesajları gösterdi: bu ID'ye kadar bildirim gösterme */
+        @JavascriptInterface
+        public void mesajGoruldu(String id) {
+            try { Mesaj.goruldu(a, Long.parseLong(id)); } catch (Exception e) { /* geçersiz */ }
         }
 
         /** Ayarlar › Bildirim › Şimdi dene */

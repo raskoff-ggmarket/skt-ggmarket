@@ -28,6 +28,15 @@ body{font-family:'Outfit',sans-serif;background:var(--bg);color:var(--text);min-
 .hdr-inner{display:flex;align-items:center;justify-content:space-between;}
 .hdr h1{font-size:20px;font-weight:800;}
 .hdr-sub{font-size:11px;color:rgba(255,255,255,0.65);margin-top:2px;}
+/* 13 Ara 2026 (kullanıcı: "Yılbaşı teması, kar yağışı, noel şapkası"): 1 Ara–15 Oca arası kendiliğinden açılır */
+#kar{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9000;}
+.yilbasi .logo-e{position:relative;display:inline-block;}
+.yilbasi .logo-e::before{content:'';position:absolute;left:-7px;top:-17px;width:30px;height:30px;background:url(yilbasi/sapka.png) center/contain no-repeat;transform:rotate(-12deg);pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,0.25));}
+.yilbasi .hdr::after{content:'';position:absolute;left:0;right:0;bottom:-7px;height:9px;pointer-events:none;
+  background:radial-gradient(circle,#FFD54F 0 3px,transparent 3.5px) 0 0/24px 9px,radial-gradient(circle,#EF5350 0 3px,transparent 3.5px) 8px 0/24px 9px,radial-gradient(circle,#66BB6A 0 3px,transparent 3.5px) 16px 0/24px 9px;
+  animation:isik 1.6s steps(2) infinite;}
+@keyframes isik{50%{filter:hue-rotate(120deg) brightness(1.2);}}
+@media (prefers-reduced-motion:reduce){.yilbasi .hdr::after{animation:none;}}
 /* 13 Ara 2026 (kullanıcı: "Sandviç menü yapsana"): sekme çubuğu yerine ☰ menü */
 .tabs{display:none!important;}
 .menu-btn{position:relative;width:40px;height:40px;border:none;border-radius:10px;background:rgba(255,255,255,0.15);color:#fff;font-size:22px;cursor:pointer;margin-right:10px;flex:none;display:grid;place-items:center;}
@@ -191,7 +200,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 
 <div class="hdr">
   <div class="hdr-inner">
-    <div style="display:flex;align-items:center;"><button class="menu-btn" onclick="menuAc(true)" aria-label="Menü">☰<span class="nokta hidden" id="menu-nokta"></span></button><div><h1>🏪 SKT Takip <span id="app-ver" style="font-size:10px;font-weight:400;opacity:0.55;vertical-align:middle;"></span></h1><div class="hdr-sub" id="hdr-sub">Yükleniyor...</div></div></div>
+    <div style="display:flex;align-items:center;"><button class="menu-btn" onclick="menuAc(true)" aria-label="Menü">☰<span class="nokta hidden" id="menu-nokta"></span></button><div><h1><span class="logo-e">🏪</span> SKT Takip <span id="app-ver" style="font-size:10px;font-weight:400;opacity:0.55;vertical-align:middle;"></span></h1><div class="hdr-sub" id="hdr-sub">Yükleniyor...</div></div></div>
     <div style="display:flex;align-items:center;gap:8px;">
       <div id="user-badge" style="background:rgba(255,255,255,0.2);border-radius:20px;padding:3px 10px;font-size:11px;font-weight:700;"></div>
   
@@ -481,7 +490,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v2.0.0';
+const APP_VERSION = 'v2.1.0';
 const GS_URL = 'https://script.google.com/macros/s/AKfycbzFXSeCPRTlN25K18O6MmE_9-zoiiL3s-JBefltWM6L5dNTy0FtUF9cPPxF1ObfEyRT1Q/exec';
 
 // ===== SOUNDS =====
@@ -668,8 +677,54 @@ async function gsDelSKT(barkod, id){
   }catch(e){ return false; }
 }
 
+// ===== YILBAŞI TEMASI (1 Ara – 15 Oca) =====
+function yilbasiMi(){ const d=new Date(), a=d.getMonth(), g=d.getDate(); return a===11 || (a===0 && g<=15); }
+function yilbasiTemasi(){
+  if(!yilbasiMi()) return;
+  document.body.classList.add('yilbasi');
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c=document.createElement('canvas'); c.id='kar'; document.body.appendChild(c);
+  const x=c.getContext('2d'); let W,H,T=[];
+  const R=Math.min(devicePixelRatio||1,2);
+  const boyut=()=>{ W=innerWidth; H=innerHeight; c.width=W*R; c.height=H*R; x.setTransform(R,0,0,R,0,0); };
+  boyut(); addEventListener('resize',boyut);
+  // Kristal kar tanesi: Google Flow (Nano Banana) ile üretilen görsel, yilbasi/kar.png
+  const kristalResim=new Image(); kristalResim.src='yilbasi/kar.png';
+  // Yumuşak kar: uzakta, bulanık yuvarlak taneler (derinlik verir)
+  const yumusak=(px)=>{
+    const o=document.createElement('canvas'), z=px*R, m=z/2; o.width=o.height=z;
+    const g=o.getContext('2d'), gr=g.createRadialGradient(m,m,0,m,m,m);
+    gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(0.45,'rgba(255,255,255,0.85)'); gr.addColorStop(1,'rgba(220,232,250,0)');
+    g.fillStyle=gr; g.fillRect(0,0,z,z); return o;
+  };
+  const resimY=yumusak(16);
+  const n=Math.min(60, Math.round(W*H/9500));
+  for(let i=0;i<n;i++){
+    const kr=Math.random()<0.45, d=Math.random();   // d: yakınlık 0 uzak – 1 yakın
+    T.push({kr, img: kr?kristalResim:resimY, x:Math.random()*W, y:Math.random()*H,
+      b: kr? 14+d*20 : 3+d*6, v: 0.35+d*1.0, s:Math.random()*6.28, a:Math.random()*6.28, va:(Math.random()-0.5)*0.02, o: kr?0.75+d*0.25:0.45+d*0.5});
+  }
+  T.sort((p,q)=>p.v-q.v);
+  const ciz=()=>{
+    if(!document.hidden){
+      x.clearRect(0,0,W,H);
+      for(const t of T){
+        t.y+=t.v; t.s+=0.015; t.x+=Math.sin(t.s)*0.5; t.a+=t.va;
+        if(t.y>H+t.b){ t.y=-t.b; t.x=Math.random()*W; }
+        x.globalAlpha=t.o;
+        if(t.kr){ if(!kristalResim.complete) continue; x.save(); x.translate(t.x,t.y); x.rotate(t.a); x.drawImage(t.img,-t.b/2,-t.b/2,t.b,t.b); x.restore(); }
+        else x.drawImage(t.img,t.x-t.b/2,t.y-t.b/2,t.b,t.b);
+      }
+      x.globalAlpha=1;
+    }
+    requestAnimationFrame(ciz);
+  };
+  ciz();
+}
+
 // ===== INIT =====
 async function init(){
+  yilbasiTemasi();
   surumKontrol();
   const verEl = document.getElementById('app-ver');
   if(verEl) verEl.textContent = APP_VERSION;

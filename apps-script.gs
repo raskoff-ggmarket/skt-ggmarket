@@ -346,15 +346,34 @@ function ozet(u) {
 function raporMetni(sube) {
   const { acil, krit, uyari } = yaklasanlar(s => true);
   const tarih = Utilities.formatDate(new Date(), tz(), 'dd.MM.yyyy');
-  const kucuk = t => String(t || '').toLocaleLowerCase('tr').replace(/(?<=^|[\s(\/-])\S/g, h => h.toLocaleUpperCase('tr'));
-  const sat = x => '• ' + html(x.b) + ' - ' + html(kucuk(x.ad)) + (x.s ? ' [' + html(kucuk(x.s)) + ']' : '');
-  let m = '📊 Günlük SKT raporu (' + tarih + ')' + (sube ? ' · ' + html(kucuk(sube)) : '') + '\n';
-  if (acil.length) { m += '\n🚨 Acil durum (SKT geçmiş):\n'; acil.forEach(x => m += sat(x) + ' — ' + Math.abs(x.d) + ' gün geçti\n'); }
-  if (krit.length) { m += '\n🔴 Kritik durum (0-3 gün):\n'; krit.forEach(x => m += sat(x) + ' — ' + (x.d === 0 ? 'Bugün son gün!' : x.d + ' gün kaldı') + '\n'); }
-  if (uyari.length) { m += '\n🟡 Uyarı (4-5 gün):\n'; uyari.forEach(x => m += sat(x) + ' — ' + x.d + ' gün kaldı\n'); }
+  // Büyük harfli adları normal yazıma çevir; yabancı adlarda I → ı hatası olmasın (Barilla, Barılla değil)
+  const TR = /[çğıöşüÇĞİÖŞÜ]/;
+  const kucuk = t => String(t || '').trim().split(/\s+/).map(k => {
+    const tr = TR.test(k), l = tr ? k.toLocaleLowerCase('tr') : k.replace(/İ/g, 'i').toLowerCase();
+    return l ? (tr ? l[0].toLocaleUpperCase('tr') : l[0].toUpperCase()) + l.slice(1) : l;
+  }).join(' ');
+  const kes = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
+  const sag = (t, n) => (' '.repeat(n) + t).slice(-n), sol = (t, n) => (t + ' '.repeat(n)).slice(0, n);
+  // Telegram'da tablo yok: <pre> eş aralıklı yazıyla hizalı sütunlar (telefon ekranına ~32 karakter sığar)
+  const tablo = (baslik, liste, gunBas, gun) => {
+    if (!liste.length) return '';
+    liste.sort((x, z) => x.d - z.d);
+    const G = 6, W = 32 - G, bos = ' '.repeat(G);
+    // uzun ürün adı kesilmez, kelime kelime alt satıra sarılır
+    const sar = t => t.split(' ').reduce((a, k) => { const s = a[a.length - 1]; if (s && (s + ' ' + k).length <= W) a[a.length - 1] = s + ' ' + k; else a.push(kes(k, W)); return a; }, []);
+    let t = sol(gunBas, G) + 'Ürün\n' + '─'.repeat(32) + '\n';
+    liste.forEach(x => {
+      sar(kucuk(x.ad).replace(/(\d) (?=\S{1,3}( |$))/g, '$1\u00a0')).forEach((s, i) => t += (i ? bos : sol(gun(x), G)) + s + '\n');
+      t += bos + x.b + (x.s ? ' · ' + kes(kucuk(x.s), W - 16) : '') + '\n';
+    });
+    return '\n' + baslik + '\n<pre>' + html(t.trimEnd()) + '</pre>\n';
+  };
+  let m = '📊 <b>Günlük SKT raporu</b> · ' + tarih + (sube ? ' · ' + html(kucuk(sube)) : '') + '\n';
+  m += tablo('🚨 <b>SKT geçmiş</b>', acil, 'Geçen', x => Math.abs(x.d) + 'g');
+  m += tablo('🔴 <b>Kritik (0-3 gün)</b>', krit, 'Kalan', x => x.d === 0 ? 'bugün' : x.d + 'g');
+  m += tablo('🟡 <b>Uyarı (4-5 gün)</b>', uyari, 'Kalan', x => x.d + 'g');
   const top = acil.length + krit.length + uyari.length;
   m += top ? '\n📦 Toplam ' + top + ' kayıt' : '\n✅ 5 gün içinde SKT dolacak ürün yok.';
-  m += '\n' + '\u2800'.repeat(60);   // görünmez satır: Telegram balonu tam genişlikte açılsın
   return m;
 }
 function raporGonder(sube) {

@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     static final String HOST = "raskoff-ggmarket.github.io";
     static final String LISTE = "liste";
     static final String MESAJ = "mesaj";
+    static final String GUNCELLE = "guncelle";
     private static final int KAMERA = 2, BILDIRIM = 1, DOSYA = 3;
     private ValueCallback<Uri[]> dosyaCevap;     // Excel/CSV seçilirken sayfanın beklediği yanıt
     private boolean listeAc = false;             // bildirime basıldı: sayfa yüklenince Liste sekmesi
@@ -123,6 +124,7 @@ public class MainActivity extends Activity {
         setContentView(w);
         listeAc = getIntent().getBooleanExtra(LISTE, false);
         mesajAc = getIntent().getBooleanExtra(MESAJ, false);
+        if (getIntent().getBooleanExtra(GUNCELLE, false)) Guncelle.baslat(this);
         if (b != null) w.restoreState(b);
         else w.loadUrl(ADRES);
 
@@ -142,6 +144,7 @@ public class MainActivity extends Activity {
         setIntent(i);
         if (i.getBooleanExtra(LISTE, false)) w.evaluateJavascript(LISTE_JS, null);
         if (i.getBooleanExtra(MESAJ, false)) w.evaluateJavascript(MESAJ_JS, null);
+        if (i.getBooleanExtra(GUNCELLE, false)) Guncelle.baslat(this);
     }
 
     @Override
@@ -194,7 +197,11 @@ public class MainActivity extends Activity {
             e.apply();
         }
 
-        /** Sayfa yeni özellikleri buna göre açar (1.6 = 7: etiket bildirimi) */
+        /** 1.7: ana ekrandaki "Güncelle" düğmesi */
+        @JavascriptInterface
+        public void guncelle() { a.runOnUiThread(() -> Guncelle.baslat(a)); }
+
+        /** Sayfa yeni özellikleri buna göre açar (1.6 = 7: etiket bildirimi, 1.7 = 8: uygulama içi güncelleme) */
         @JavascriptInterface
         public int surum() {
             try { return a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionCode; } catch (Exception e) { return 0; }

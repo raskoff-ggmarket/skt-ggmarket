@@ -211,6 +211,11 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
   <div class="menu-alt"><div class="menu-oge" onclick="menuAc(false);cikisYap()"><span class="i">🚪</span>Çıkış yap</div></div>
 </nav>
 
+<div id="yeni-surum" class="hidden" style="background:#FFF3C4;border-bottom:1px solid #F5C542;padding:10px 14px;display:flex;align-items:center;gap:10px;">
+  <div style="flex:1;font-size:14px;line-height:1.3;">🆕 <b>Yeni sürüm hazır</b><br><span id="yeni-surum-not" style="color:var(--muted);font-size:12px;"></span></div>
+  <button class="btn btn-primary" style="width:auto;margin:0;padding:10px 16px;" onclick="surumGuncelle()">Güncelle</button>
+</div>
+
 <div class="tabs">
   <div class="tab active" onclick="goTab('scanner')">📷 Tara</div>
   <div class="tab" onclick="goTab('list')">📋 Liste</div>
@@ -476,7 +481,7 @@ input:focus{outline:none;border-color:var(--accent);background:#fff;}
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION = 'v1.9.0';
+const APP_VERSION = 'v2.0.0';
 const GS_URL = 'https://script.google.com/macros/s/AKfycbzFXSeCPRTlN25K18O6MmE_9-zoiiL3s-JBefltWM6L5dNTy0FtUF9cPPxF1ObfEyRT1Q/exec';
 
 // ===== SOUNDS =====
@@ -665,6 +670,7 @@ async function gsDelSKT(barkod, id){
 
 // ===== INIT =====
 async function init(){
+  surumKontrol();
   const verEl = document.getElementById('app-ver');
   if(verEl) verEl.textContent = APP_VERSION;
   lsLoad();
@@ -863,6 +869,30 @@ function menuAc(a){
   if(a){ const k=document.getElementById('menu-kim'); if(k&&OTURUM) k.textContent=(OTURUM.sube||'')+(OTURUM.rol==='yonetici'?' · yönetici':''); }
 }
 function menuGit(t){ menuAc(false); goTab(t); }
+
+// ===== SÜRÜM (13 Ara 2026, kullanıcı: "her güncelleme uygulama içinden olsun ... ana ekrana yeni sürüm güncelle ekle") =====
+// surum.json: {apk: Android sürüm kodu, apkAd, web: APP_VERSION, not}. Site yeni sürümse sayfa önbelleği atlayıp yeniden yüklenir;
+// telefondaki APK eskiyse ana ekranın üstünde "Yeni sürüm hazır · Güncelle" bandı çıkar (1.7+: uygulama içinden indirip kurar).
+let SURUM = null;
+function apkSurumu(){ try{ if(!ANDROID) return 0; if(SKTAndroid.surum) return SKTAndroid.surum(); return SKTAndroid.mesajGoruldu ? 6 : 5; }catch(e){ return 0; } }
+async function surumKontrol(){
+  try{
+    const d = await (await fetch('surum.json?t='+Date.now(), {cache:'no-store'})).json();
+    SURUM = d;
+    if(d.web && d.web !== APP_VERSION && sessionStorage.getItem('skt_yenilendi') !== d.web){
+      sessionStorage.setItem('skt_yenilendi', d.web);
+      location.replace(location.pathname + '?v=' + encodeURIComponent(d.web) + location.hash); return;
+    }
+    if(ANDROID && d.apk > apkSurumu()){
+      document.getElementById('yeni-surum-not').textContent = 'SKT Takip ' + (d.apkAd||'') + (d.not ? ' · ' + d.not : '');
+      document.getElementById('yeni-surum').classList.remove('hidden');
+    }
+  }catch(e){}
+}
+function surumGuncelle(){
+  try{ if(SKTAndroid.guncelle){ SKTAndroid.guncelle(); return; } }catch(e){}
+  location.href = 'https://github.com/raskoff-ggmarket/skt-ggmarket/raw/main/skt-takip.apk';   // eski uygulama: tarayıcıda indir
+}
 
 // ===== SCANNER =====
 // v1.3.0 (7 Ara 2026): telefonun kendi barkod okuyucusu yoksa (Android uygulaması/WebView, iPhone, bazı tarayıcılar)
@@ -1690,7 +1720,6 @@ function mesajSekmesi(acik){
   MS_ZAMAN=setInterval(mesajlarYukle, acik?15000:60000);   // sekme açıkken 15 sn, değilse dakikada bir
   if(!acik){ const k=document.getElementById('ms-oneri'); if(k) k.style.display='none'; }
   if(acik){ subelerAl().then(mesajCiz);
-    try{ document.getElementById('ms-guncelle').style.display = (ANDROID && !(SKTAndroid.surum && SKTAndroid.surum()>=7)) ? '' : 'none'; }catch(e){}
     raporYukle(); mesajCiz(); mesajlarYukle().then(()=>{ mesajCiz(); window.scrollTo(0,document.body.scrollHeight); msGoruldu(); }); }
 }
 // Etiket (13 Ara 2026, kullanıcı: "Etiket yap"): @Şube yazılır; o şubede mesaj sarı vurgulu, telefonuna ayrıca bildirim (APK 1.6)

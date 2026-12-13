@@ -32,7 +32,7 @@ public class Mesaj extends BroadcastReceiver {
         kur(c);
         final PendingResult pr = goAsync();
         new Thread(() -> {
-            try { kontrol(c); } finally { pr.finish(); }
+            try { kontrol(c); Guncelle.kontrol(c); } finally { pr.finish(); }
         }).start();
     }
 

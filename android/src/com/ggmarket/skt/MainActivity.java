@@ -194,6 +194,12 @@ public class MainActivity extends Activity {
             e.apply();
         }
 
+        /** Sayfa yeni özellikleri buna göre açar (1.6 = 7: etiket bildirimi) */
+        @JavascriptInterface
+        public int surum() {
+            try { return a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionCode; } catch (Exception e) { return 0; }
+        }
+
         /** Sayfa mesajları gösterdi: bu ID'ye kadar bildirim gösterme */
         @JavascriptInterface
         public void mesajGoruldu(String id) {

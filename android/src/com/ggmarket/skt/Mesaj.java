@@ -22,7 +22,8 @@ import java.net.URLEncoder;
  */
 public class Mesaj extends BroadcastReceiver {
     static final String KANAL = "mesaj";
-    private static final int BILDIRIM_ID = 15;
+    private static final int BILDIRIM_ID = 15, ETIKET_ID = 16;
+    private static final java.util.Locale TR = new java.util.Locale("tr", "TR");
     private static final long ARALIK = 15 * 60000L;
 
     @Override
@@ -47,6 +48,16 @@ public class Mesaj extends BroadcastReceiver {
         SharedPreferences p = Sabah.ayar(c);
         if (id > p.getLong("ms_son", 0)) p.edit().putLong("ms_son", id).apply();
         c.getSystemService(NotificationManager.class).cancel(BILDIRIM_ID);
+        c.getSystemService(NotificationManager.class).cancel(ETIKET_ID);
+    }
+
+    /** 1.6 (13 Ara 2026): mesajda @şube ya da @herkes var mı (büyük/küçük harf fark etmez) */
+    static boolean etiketli(String m, String sube) {
+        if (sube == null || sube.isEmpty()) return false;
+        java.util.regex.Matcher x = java.util.regex.Pattern.compile("@([^\\s@.,!?:;()]+)").matcher(m);
+        String s = sube.toLowerCase(TR);
+        while (x.find()) { String e = x.group(1).toLowerCase(TR); if (e.equals(s) || e.equals("herkes")) return true; }
+        return false;
     }
 
     static void kontrol(Context c) {
@@ -67,7 +78,7 @@ public class Mesaj extends BroadcastReceiver {
         }
         JSONArray a = d.optJSONArray("mesajlar");
         int adet = 0;
-        String tek = "", tekKim = "";
+        String tek = "", tekKim = "", etKim = "", etMetin = "";
         Notification.InboxStyle st = new Notification.InboxStyle();
         if (a != null) for (int i = 0; i < a.length(); i++) {
             JSONObject x = a.optJSONObject(i);
@@ -76,10 +87,22 @@ public class Mesaj extends BroadcastReceiver {
             tekKim = x.optString("sube", x.optString("ad"));
             tek = x.optString("m");
             if (adet <= 6) st.addLine(tekKim + ": " + tek);
+            if (etiketli(tek, sube)) { etKim = tekKim; etMetin = tek; }
         }
         p.edit().putLong("ms_son", Math.max(son, yeniSon)).apply();
         if (adet == 0) return;
         kanal(c);
+        if (!etKim.isEmpty()) {          // etiketlendim: ayrı, öne çıkan bildirim
+            Intent ae = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(MainActivity.MESAJ, true);
+            PendingIntent pe = PendingIntent.getActivity(c, 16, ae, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification.Builder be = new Notification.Builder(c, KANAL)
+                    .setSmallIcon(android.R.drawable.sym_action_chat).setColor(0xFFF5C542)
+                    .setContentTitle("📣 " + etKim + " seni etiketledi").setContentText(etMetin)
+                    .setStyle(new Notification.BigTextStyle().bigText(etMetin))
+                    .setContentIntent(pe).setAutoCancel(true);
+            try { c.getSystemService(NotificationManager.class).notify(ETIKET_ID, be.build()); } catch (SecurityException e) { }
+            if (adet == 1) return;       // tek mesajsa ikinci bildirim gösterme
+        }
         Intent ac = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(MainActivity.MESAJ, true);
         PendingIntent pi = PendingIntent.getActivity(c, 15, ac, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         String baslik = adet == 1 ? "💬 " + tekKim : "💬 " + adet + " yeni mesaj";

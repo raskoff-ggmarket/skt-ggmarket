@@ -409,9 +409,15 @@ function kurulum() {
   ScriptApp.getProjectTriggers()                       // yalnız saatli tetikleyiciler (eski 09:00 raporu); diğerlerine dokunma
     .filter(tr => tr.getEventType() === ScriptApp.EventType.CLOCK)
     .forEach(tr => ScriptApp.deleteTrigger(tr));
-  ScriptApp.newTrigger('gunlukRapor').timeBased().everyDays(1).atHour(9).inTimezone('Europe/Istanbul').create();
+  // 13 Ara 2026: Telegram 09:00 raporu kaldırıldı (kullanıcı isteği); rapor uygulamanın 💬 Mesaj sekmesinde
   CacheService.getScriptCache().removeAll(['kullanicilar', 'urun_surum']);
-  Logger.log('Kurulum tamam. "Kullanıcılar" sayfasına çalışanları ekle; TELEGRAM_TOKEN ve TELEGRAM_CHAT özelliklerini gir.');
+  Logger.log('Kurulum tamam. "Kullanıcılar" sayfasına çalışanları ekle.');
+}
+// 13 Ara 2026 (kullanıcı: "Telegram olayını kaldırabilirsin"): 09:00 Telegram tetikleyicisini sil. Editörden BİR KEZ çalıştırıldı.
+function telegramKapat() {
+  const t = ScriptApp.getProjectTriggers().filter(tr => tr.getHandlerFunction() === 'gunlukRapor');
+  t.forEach(tr => ScriptApp.deleteTrigger(tr));
+  console.log('Silinen Telegram tetikleyicisi: ' + t.length + ', kalan tetikleyici: ' + ScriptApp.getProjectTriggers().length);
 }
 
 // ---------------------------------------------------------------- mesajlar
